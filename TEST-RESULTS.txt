@@ -1,0 +1,122 @@
+
+> test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: exact match
+ok 1 - exact match
+  ---
+  duration_ms: 4.245425
+  type: 'test'
+  ...
+# Subtest: no substring match
+ok 2 - no substring match
+  ---
+  duration_ms: 0.824691
+  type: 'test'
+  ...
+# Subtest: missing terms
+ok 3 - missing terms
+  ---
+  duration_ms: 0.748003
+  type: 'test'
+  ...
+# Subtest: empty job
+ok 4 - empty job
+  ---
+  duration_ms: 0.166787
+  type: 'test'
+  ...
+# Subtest: phrase
+ok 5 - phrase
+  ---
+  duration_ms: 0.707716
+  type: 'test'
+  ...
+# Subtest: case insensitive
+ok 6 - case insensitive
+  ---
+  duration_ms: 0.326786
+  type: 'test'
+  ...
+# Subtest: required weighting
+ok 7 - required weighting
+  ---
+  duration_ms: 0.263097
+  type: 'test'
+  ...
+# Subtest: alias
+ok 8 - alias
+  ---
+  duration_ms: 0.310646
+  type: 'test'
+  ...
+# Subtest: phrase not split
+ok 9 - phrase not split
+  ---
+  duration_ms: 0.732042
+  type: 'test'
+  ...
+# Subtest: experience mentions
+ok 10 - experience mentions
+  ---
+  duration_ms: 1.044332
+  type: 'test'
+  ...
+# Subtest: valid payment
+ok 11 - valid payment
+  ---
+  duration_ms: 0.863256
+  type: 'test'
+  ...
+# Subtest: reject status
+ok 12 - reject status
+  ---
+  duration_ms: 1.201827
+  type: 'test'
+  ...
+# Subtest: reject payment_status
+ok 13 - reject payment_status
+  ---
+  duration_ms: 0.112638
+  type: 'test'
+  ...
+# Subtest: reject mode
+ok 14 - reject mode
+  ---
+  duration_ms: 0.088498
+  type: 'test'
+  ...
+# Subtest: reject amount_total
+ok 15 - reject amount_total
+  ---
+  duration_ms: 0.134632
+  type: 'test'
+  ...
+# Subtest: reject currency
+ok 16 - reject currency
+  ---
+  duration_ms: 0.075003
+  type: 'test'
+  ...
+# Subtest: wrong report
+ok 17 - wrong report
+  ---
+  duration_ms: 0.171706
+  type: 'test'
+  ...
+# Subtest: wrong binding
+ok 18 - wrong binding
+  ---
+  duration_ms: 0.083787
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 100.182981
