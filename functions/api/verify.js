@@ -1,0 +1,2 @@
+import {json,hex,stripe,allowed,hash as digest,paid} from './_shared.js';
+export async function onRequestPost({request,env}){try{if(!allowed(request,env))return json({error:'Origin'},403);const {id,secret,hash}=await request.json();if(typeof id!=='string'||!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(id)||!hex(secret)||!hex(hash))return json({error:'Invalid'},400);const s=await stripe(env,'checkout/sessions/'+encodeURIComponent(id));return json({paid:paid(s,hash,await digest(secret))});}catch{return json({error:'Verification unavailable'},503);}}
