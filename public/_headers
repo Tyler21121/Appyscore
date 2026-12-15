@@ -1,5 +1,7 @@
 /*
   X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'
+  Cross-Origin-Resource-Policy: same-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()

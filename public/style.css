@@ -2,3 +2,48 @@
 .logo{display:inline-grid;place-items:center;background:#2455bb;color:white!important;width:34px;height:34px;border-radius:10px}.hero{background:linear-gradient(135deg,#e7efff,#f3f6fb);border-radius:22px;margin-bottom:24px;padding:48px 18px}nav{flex-wrap:wrap}.panel h2{line-height:1.2}button:hover{filter:brightness(.95)}
 .columns>*{min-width:0}.panel{overflow-wrap:anywhere}input{max-width:100%}footer,.score{flex-wrap:wrap}#paymentStatus{font-weight:bold;color:#244785}
 .remember{margin:22px 0 0;font-weight:600}.remember input{accent-color:#076b66;width:17px;height:17px;vertical-align:middle}#paymentStatus{color:#076b66}#results .actions{margin-top:18px}#pdf{background:#076b66}
+
+/* Phase 1.4 */
+:root{--ink:#10283e;--pine:#006259;--muted:#476172;--paper:#fff;--rule:#ccdedb;--mint:#dff5ec}
+body{background:#f3f7f5;color:var(--ink);font-family:system-ui,-apple-system,sans-serif}
+a{color:var(--pine);text-underline-offset:4px}
+header,footer{padding:17px max(4%,calc((100% - 1080px)/2));border-bottom:1px solid var(--rule)}
+.brand{letter-spacing:-1px}.brand span,em{color:var(--pine)}.brand .logo{background:var(--pine)}
+nav{gap:18px;font-size:14px;font-weight:600}nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+main{max-width:1128px}.hero{display:grid;grid-template-columns:1.7fr 1fr;align-items:center;text-align:left;gap:6%;background:none;padding:28px 4px 32px;margin:0}
+.hero h1{font-size:clamp(36px,4.5vw,60px);letter-spacing:-.05em;font-weight:740;margin:12px 0 18px}
+.hero em{font-family:Georgia,serif;letter-spacing:-.04em;font-weight:normal}
+.hero p{max-width:580px;color:var(--muted);margin:0}
+aside{padding:26px 28px;background:var(--ink);border-radius:22px;color:white}
+.kicker,.hero .kicker{margin:0 0 8px;color:var(--pine);font-size:12px;letter-spacing:.13em;font-weight:750}
+.hero aside .kicker{color:#a6eddb}aside ol{list-style:none;padding:0;counter-reset:steps;margin:12px 0 0}
+aside li{padding:10px 0;counter-increment:steps;border-top:1px solid #ffffff38}
+aside li:before{content:"0"counter(steps);color:#a6eddb;margin-right:17px;font:600 13px monospace}
+.panel{padding:clamp(18px,3vw,36px);border-color:var(--rule);box-shadow:0 8px 30px #163b3310}
+textarea,.coach input{padding:14px;background:#fbfcfb;border:1px solid #9fb9b5;border-radius:10px;color:var(--ink);font:inherit;width:100%}
+button,button.secondary#premium,#pdf{background:var(--pine);color:white;min-height:46px}
+button.secondary{background:#e5efed;color:#103f40}
+#file::file-selector-button{font:inherit;border:1px solid var(--rule);padding:5px 14px;border-radius:9px;background:#eef8f5;color:var(--pine);cursor:pointer}
+:focus-visible{outline:3px solid #2879ab;outline-offset:4px}
+small,.info,#formula,#paymentnote{color:var(--muted);font-size:14px}
+#results{scroll-margin-top:16px}.score strong{font-size:56px;color:var(--pine)}
+.score h2,.score p,.premium h2,.coach h2{margin:0}
+#bands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:20px}
+#bands>div{padding:14px;border:1px solid var(--rule);border-radius:10px;font-size:14px;font-weight:600}
+#priority{padding:16px;background:var(--mint);border-left:4px solid var(--pine)}
+.premium{margin:28px 0;padding:24px;border-radius:16px;background:#f1f7f6}
+.coach details{padding:17px 0;border-top:1px solid var(--rule)}
+summary{cursor:pointer;font-size:18px;font-weight:700;color:var(--pine)}
+.coach label{margin-top:14px}.coach textarea{min-height:96px;margin-bottom:12px}
+#draft{min-height:310px}#rewrite{white-space:pre-wrap;color:var(--ink)}
+#rewrite:not(:empty){background:var(--mint);padding:15px;border-radius:12px}
+#status:empty,#paymentStatus:empty{display:none}
+@media(max-width:740px){
+.hero,.columns,#bands{grid-template-columns:1fr;gap:12px}
+.hero{padding:16px 0 22px}.hero aside{display:none}
+header{flex-wrap:wrap;gap:8px}nav{gap:6px 14px;flex-wrap:wrap}
+nav a{padding:8px 0}#resume,#job{min-height:155px}
+.actions button,.coach button,#forget{width:100%}
+.score{gap:8px}.score strong{font-size:44px}.premium{padding:15px}
+#bands>div{padding:9px 12px}.panel{border-radius:14px}
+}

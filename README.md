@@ -1,6 +1,6 @@
-# ApplyScore 1.3 | Sandbox candidate
+# ApplyScore 1.4 | Sandbox candidate
 
-Built against 8705e5f. No credentials, production checkout or database required for the automated tests. Extract the application into a new folder. Preserve the deployed 1.2.4 revision for rollback.
+Built against a650c3b. No credentials, production checkout or database required for the automated tests. Extract the application into a new folder. Preserve the deployed 1.2.4 revision for rollback.
 
 ## Try it on Windows
 
@@ -8,19 +8,19 @@ Built against 8705e5f. No credentials, production checkout or database required 
 2. Run npm test or double-click Test-Windows.bat. The suite uses mocked Stripe calls and a simulated browser environment. No npm install is required.
 3. Run node tests/sample.mjs sample.pdf in this folder to generate a fictional example for offline design review. This development command is outside public and is never served by Pages.
 4. With Python 3 and the Windows launcher installed, double-click Start-Windows.bat. Visit http://127.0.0.1:8000/ and select Try example then Analyze resume. Expect 57% and four matches. This static preview has no payment functions. The server warning on Unlock is expected locally.
-5. For optional browser tests use Python Playwright and a trusted Chromium installation. Set CHROME to the executable path if necessary and run python tests/browser.py. This smoke test intercepts requests. It does not run real payments. The 1.3 browser test has not been run in the build environment.
+5. For optional browser tests use Python Playwright and a trusted Chromium installation. Set CHROME to the executable path if necessary and run python tests/browser.py. This smoke test intercepts requests. It does not run real payments. The 1.4 browser test has not been run in the build environment.
 
 ## Cloudflare preview after approval
 
-Use the ZIP contents directly at the repository root or apply the separate patch once to a clean copy at 8705e5f. Preserve lib, functions, tests and public as siblings. Avoid GitHub uploads into a nested folder. When applying the patch from the project root, place it one level above the repository and run each command separately.
+Use the ZIP contents directly at the repository root or apply the separate patch once to a clean copy at a650c3b. Preserve lib, functions, tests and public as siblings. Avoid GitHub uploads into a nested folder. When applying the patch from the project root, place it one level above the repository and run each command separately.
 
     git status --short
     git rev-parse HEAD
-    git apply --check ../ApplyScore-1.3.patch
-    git apply ../ApplyScore-1.3.patch
+    git apply --check ../ApplyScore-1.4.patch
+    git apply ../ApplyScore-1.4.patch
     npm test
 
-Stop on unexpected local changes, a different base or a failed check. Reverse on an otherwise unchanged copy with git apply -R ../ApplyScore-1.3.patch. Pushing main can auto-deploy. Use an isolated preview for testing before any production rollout.
+Stop on unexpected local changes, a different base or a failed check. Reverse on an otherwise unchanged copy with git apply -R ../ApplyScore-1.4.patch. Pushing main can auto-deploy. Use an isolated preview for testing before any production rollout.
 
 Pages uses the repository root, build output public, no framework or build command. Set SITE_ORIGIN to the exact preview HTTPS origin. Use an encrypted STRIPE_SECRET_KEY with a standard sandbox test secret and STRIPE_PRICE_ID set to the same sandbox's active one-time USD 9.99 price. No other bindings are required. Do not copy production secrets to an untrusted preview. No live keys are accepted.
 
@@ -41,3 +41,9 @@ Pages uses the repository root, build output public, no framework or build comma
 - Treat this as a prototype. Open source cannot prevent local recreation. External document parsers can access browser data. Vendor and audit dependencies, isolate parsing, add rate limits, define operator support and retention, review legal policies and test Windows, browsers and deployed Pages before real sales. Keep live payments disabled.
 
 [Stripe expandable fields](https://docs.stripe.com/api/expanding_objects) | [Charge details](https://docs.stripe.com/api/charges/object) | [Stripe test data](https://docs.stripe.com/testing)
+
+## Phase 1.4 writing and analysis
+
+Analyze the sample, scroll to Writing workshop, and edit the sample line. For example, try “Responsible for resolving 25 Windows tickets” and choose Suggest a rewrite. Review the action verb and supply an outcome only if true. Open Draft a cover letter and enter the organization, role, reason and a real example. Create draft, review it, remove any bracketed prompts and download the text file before changing inputs or opening Checkout. Cover letters are separate from the premium report. No AI service or additional credentials are needed.
+
+The new breakdown explains required, preferred and other terms. For example, matching one of two required terms and one preferred term yields 3 of 5 weighted points, or 60%. A category without terms is marked None detected. The underlying 1.3 calculation and report fingerprints are unchanged. See OPERATIONS.md before any deployment. No live sale or support service is enabled.

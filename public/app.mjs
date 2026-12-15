@@ -1,15 +1,16 @@
+import {breakdown,improve,letter} from './coach.mjs';
 import {analyze as legacy} from './legacy.mjs';
 import {analyze} from './engine.mjs';
 const $=id=>document.getElementById(id);let report=null;let grant=null;const status=t=>$('status').textContent=t;
 let revision=0;
-function reset(){revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
+function reset(){clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
 for(const id of ['resume','job'])$(id).addEventListener('input',reset);
 $('clear').onclick=()=>{$('resume').value=$('job').value=$('file').value='';reset();status('Cleared.');};
 $('sample').onclick=()=>{$('resume').value='IT support specialist with Windows, networking, troubleshooting and customer service experience.';$('job').value='Seeking IT support specialist with Windows, networking, troubleshooting, Active Directory, Microsoft 365 and cybersecurity experience.';reset();};
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else if(ext==='docx'){const m=await import('https://esm.sh/mammoth@1.9.0');text=(await (m.default||m).extractRawText({arrayBuffer:await f.arrayBuffer()})).value;}else if(ext==='pdf'){const p=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');p.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';const doc=await p.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;const pages=[];for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i);pages.push((await page.getTextContent()).items.map(x=>x.str||'').join(' '));}text=pages.join('\n');await doc.destroy();}else throw Error('Unsupported file.');if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document: '+e.message+' You can paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
 function tags(id,items){$(id).replaceChildren(...items.map(t=>{const el=document.createElement('span');el.textContent=t;return el;}));}
-function show(){ $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);$('tips').replaceChildren(...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
-$('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){status('Enter both fields.');return;}reset();report=analyze($('resume').value,$('job').value);if(report.score===null){status('No usable terms.');return;}show();status('Analysis complete.');};
+function show(){refreshTools(); $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);$('tips').replaceChildren(...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
+$('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){status('Enter both fields.');return;}if(report&&!$('results').hidden){$('results').scrollIntoView?.({block:'start'});return;}reset();report=analyze($('resume').value,$('job').value);if(report.score===null){status('No usable terms.');return;}show();status('Analysis complete.');$('results').scrollIntoView?.({block:'start'});};
 async function digest(r){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(r))))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const notice=t=>$('paymentStatus').textContent=t;
 const errors={
@@ -103,6 +104,8 @@ function saveChoice(saved){
 }
 async function payment(restore,automatic=false){
   if(!report||busy)return;
+  if(!restore && ($('draft').value.trim()||$('evidence').value.trim()) &&
+     !confirm('Checkout will clear your writing draft. Download it first if you need a copy. Continue?'))return;
   const current=report;
   lock(true);
   notice(restore?'Checking payment…':'Opening Stripe test checkout…');
@@ -213,4 +216,56 @@ async function onReturn(){
   status(outcome==='cancel'?'Checkout canceled. You can continue with free analysis.':
     'Analyze the original input and choose Restore purchase.');
 }
+let displayed=null;
+function refreshTools(){
+  if(displayed===report)return;
+  displayed=report;
+  const rows=breakdown(report.entries);
+  const sum=field=>rows.reduce((acc,row)=>acc+row[field],0);
+  $('formula').textContent=sum('points')+' of '+sum('possible')+' weighted points. Required terms are worth two points each. All others are worth one.';
+  $('bands').replaceChildren(...rows.map(row=>{
+    const el=document.createElement('div');
+    const title=row.kind==='unspecified'?'Other terms':row.kind==='preferred'?'Preferred':'Required';
+    el.textContent=title+' · '+(row.total?row.matched+'/'+row.total+' matched ('+row.percent+'%)':'None detected');
+    return el;
+  }));
+  const top=report.entries.find(e=>!e.matched&&e.kind==='required')||report.entries.find(e=>!e.matched);
+  $('priority').textContent=top?'Review “'+top.term+'” first. Add evidence only if it reflects your experience.':'Read the posting again for requirements the checker may have missed.';
+  const lines=$('resume').value.split(/\n/).map(x=>x.trim()).filter(x=>x.length>=18&&x.length<=400&&!/@/.test(x));
+  $('bullet').value=lines.find(x=>/^(?:[-•*]|responsible for|managed|developed|resolved|supported)/i.test(x))||lines[0]||'';
+  $('evidence').value='';
+  $('rewrite').textContent='';
+  $('draft').value='';
+  $('letterStatus').textContent='';
+}
+function clearTools(){
+  displayed=null;
+  for(const id of ['bullet','draft','evidence','person','role','company','interest'])$(id).value='';
+  for(const id of ['rewrite','letterStatus','priority','formula','summary','score'])$(id).textContent='';
+  for(const id of ['matched','missing','tips','bands'])$(id).replaceChildren();
+}
+$('improve').onclick=()=>{
+  if(report)$('rewrite').textContent=improve($('bullet').value,report.entries)||'Paste a bullet to begin.';
+};
+$('compose').onclick=()=>{
+  if(!report)return;
+  if($('draft').value.trim()&&!confirm('Replace your edited draft?'))return;
+  const read=id=>$(id).value;
+  $('draft').value=letter({name:read('person'),role:read('role'),company:read('company'),
+    evidence:read('evidence'),interest:read('interest')},report.entries);
+  $('letterStatus').textContent='Edit your draft below. Replace brackets and check every claim.';
+};
+$('saveLetter').onclick=()=>{
+  const value=$('draft').value.trim();
+  if(!value||/\[[^\]]*\]/.test(value)){
+    $('letterStatus').textContent='Complete the draft and replace all bracketed prompts before downloading.';
+    return;
+  }
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([value],{type:'text/plain;charset=utf-8'}));
+  link.download='ApplyScore-cover-letter.txt';link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  $('letterStatus').textContent='Text file download started.';
+};
+
 export const ready=onReturn();

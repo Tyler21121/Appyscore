@@ -80,3 +80,25 @@ test('expired receipts are pruned without server calls',async()=>{
   assert.equal(requests.length,1);
   assert.deepEqual(JSON.parse(device.getItem(key)),[]);
 });
+test('writing is local, clear removes draft, and user content stays out of checkout',async()=>{
+  session.clear();device.clear();requests=[];
+  const el=await load();
+  el.sample.onclick();el.scan.onclick();
+  el.bullet.value='Responsible for resolving tickets';
+  el.improve.onclick();
+  assert.match(el.rewrite.textContent,/Resolved tickets/);
+  el.person.value='Fictional Writer';
+  el.compose.onclick();
+  assert.match(el.draft.value,/Fictional Writer/);
+  el.saveLetter.onclick();
+  assert.match(el.letterStatus.textContent,/bracketed/);
+  assert.equal(requests.length,0);
+  await el.premium.onclick();
+  assert.equal(requests.length,1);
+  assert.ok(!JSON.stringify(requests).includes('Fictional Writer'));
+  assert.ok(!session.getItem('applyscore:pending').includes('Fictional Writer'));
+  el.clear.onclick();
+  assert.equal(el.draft.value,'');
+  assert.equal(el.person.value,'');
+  assert.equal(el.rewrite.textContent,'');
+});
