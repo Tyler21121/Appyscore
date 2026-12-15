@@ -6,7 +6,7 @@ export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
   if(!priceId(price)) return json({error:'PRICE_CONFIG'},503);
   const s=await stripe(env,'',{
     mode:'payment',
-    'payment_method_types[0]':'card',
+    'allowed_payment_method_types[0]':'card',
     'line_items[0][price]':price,
     'expand[0]':'line_items',
     'adaptive_pricing[enabled]':'false',

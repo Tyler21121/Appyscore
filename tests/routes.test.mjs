@@ -214,3 +214,10 @@ test('redirects never return a checkout URL or payment grant',async()=>{
     assert.deepEqual(calls,['manual','manual']);
   }
 });
+test('Stripe Endive checkout sends only the card allowlist and no removed method parameter',async()=>{
+  mock();
+  const res=await send(checkout,{hash,binding,payment_method_types:['cashapp']});
+  assert.equal(res.status,200);
+  const methods=[...calls[0].body].filter(([key])=>key.includes('payment_method_types'));
+  assert.deepEqual(methods,[['allowed_payment_method_types[0]','card']]);
+});
