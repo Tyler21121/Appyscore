@@ -221,3 +221,17 @@ test('Stripe Endive checkout sends only the card allowlist and no removed method
   const methods=[...calls[0].body].filter(([key])=>key.includes('payment_method_types'));
   assert.deepEqual(methods,[['allowed_payment_method_types[0]','card']]);
 });
+test('card-only sandbox checkout overrides Managed Payments for this session',async()=>{
+  let form;
+  globalThis.fetch=async (url,options)=>{
+    form=new URLSearchParams(options.body);
+    if(form.has('allowed_payment_method_types[0]') && form.get('managed_payments[enabled]')!=='false')
+      return Response.json({error:{type:'invalid_request_error'}},{status:400});
+    return Response.json(session);
+  };
+  const res=await send(checkout,{hash,binding,managed_payments:{enabled:true}});
+  assert.equal(res.status,200);
+  assert.deepEqual(form.getAll('managed_payments[enabled]'),['false']);
+  assert.equal(form.get('allowed_payment_method_types[0]'),'card');
+  assert.deepEqual(await res.json(),{url,id});
+});

@@ -6,6 +6,8 @@ export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
   if(!priceId(price)) return json({error:'PRICE_CONFIG'},503);
   const s=await stripe(env,'',{
     mode:'payment',
+    // Managed Payments conflicts with the card allowlist. Override only this test session.
+    'managed_payments[enabled]':'false',
     'allowed_payment_method_types[0]':'card',
     'line_items[0][price]':price,
     'expand[0]':'line_items',
