@@ -21,6 +21,7 @@ const errors={
   LOCKED:'No eligible payment was found.',
   SITE_ORIGIN:'Check SITE_ORIGIN in the active Pages environment.',
   ORIGIN:'Open the exact HTTPS site configured in SITE_ORIGIN.',
+  PAUSED:'New checkouts are paused. For an existing payment, choose Restore purchase.',
   TEST_KEY:'Configure STRIPE_SECRET_KEY with a test secret in Pages.',
   PRICE_CONFIG:'Set STRIPE_PRICE_ID in Pages to the sandbox price ID beginning with price_.',
   PRICE:'Check that the active price and secret belong to the same Stripe sandbox.',

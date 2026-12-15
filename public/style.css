@@ -47,3 +47,5 @@ nav a{padding:8px 0}#resume,#job{min-height:155px}
 .score{gap:8px}.score strong{font-size:44px}.premium{padding:15px}
 #bands>div{padding:9px 12px}.panel{border-radius:14px}
 }
+#topic { font:inherit; padding:.65rem; max-width:100%; display:block; margin:.5rem 0 1rem; }
+#summary { white-space:pre-line; overflow-wrap:anywhere; }

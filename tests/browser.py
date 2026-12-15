@@ -21,6 +21,7 @@ def run(p):
         if path.startswith('api/'):
             calls.append(r.request.post_data_json)
             if mode=='missing':return r.fulfill(status=404,body='missing')
+            if mode=="paused":return r.fulfill(status=503,json={"error":"PAUSED"})
             if mode=='origin':return r.fulfill(status=403,json={'error':'ORIGIN'})
             if path=='api/verify' and calls[-1]['id']=='cs_test_Gone':
                 return r.fulfill(json={'paid':False,'missing':True})
@@ -46,6 +47,9 @@ def run(p):
         print('Original 404 produced generic error. Status above viewport:',page.locator('#status').bounding_box()['y']<0)
         return
     page.get_by_text('Check Pages Functions',exact=False).wait_for()
+    mode="paused"
+    page.click("#premium")
+    page.get_by_text("New checkouts are paused",exact=False).wait_for()
     mode='origin'
     page.click('#premium')
     page.get_by_text('Open the exact HTTPS',exact=False).wait_for()
@@ -82,6 +86,12 @@ def run(p):
     assert page.input_value('#resume')=='Python SQL'
     page.click('#clear')
     assert not page.input_value('#resume')
+    page.goto(site+"/support.html")
+    page.select_option("#topic","pdf")
+    page.click("#prepare")
+    assert "Downloading the PDF" in page.inner_text("#summary")
+    page.select_option("#topic","other")
+    assert not page.inner_text("#summary")
     assert not errors,errors
     print('PASS: mobile Chromium, 404, origin, repeat click, redirect, return, unpaid/paid restore, legacy recovery, quota, edit, cancel, TXT, clear')
     browser.close()

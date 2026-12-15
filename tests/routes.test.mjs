@@ -81,7 +81,7 @@ test('verify binds session, test mode, product, payment and report',async()=>{
 test('all local links and module files exist',()=>{
   for(const file of readdirSync('public').filter(x=>x.endsWith('.html'))){
     for(const [,href] of readFileSync('public/'+file,'utf8').matchAll(/(?:href|src)="([^"]+)"/g))
-      assert.ok(existsSync('public'+(href==='/'?'/index.html':href)),href);
+      assert.ok(href==='mailto:t03490925@gmail.com' || existsSync('public'+(href==='/'?'/index.html':href)),href);
   }
   assert.ok(existsSync('public/engine.mjs'));
 });
@@ -299,4 +299,28 @@ test('long report paginates without dropping last term',()=>{
   const pdf=render(r);
   assert.match(pdf,/term59/);
   assert.ok(pdf.match(/\/Type \/Page\b/g).length>=4);
+});
+
+test('pause, invalid modes and live mode stop new sessions before Stripe',async()=>{
+  mock();
+  for(const value of ['paused','live','', 'Sandbox']){
+    const r=await send(checkout,{hash,binding},{CHECKOUT_MODE:value});
+    assert.equal(r.status,503);
+    assert.deepEqual(await r.json(),{error:'PAUSED'});
+  }
+  assert.equal(calls.length,0);
+});
+test('pause preserves verified sandbox receipts',async()=>{
+  mock();
+  assert.deepEqual(await (await send(verify,{id,secret,hash},{CHECKOUT_MODE:'paused'})).json(),{paid:true});
+});
+test('explicit sandbox still creates a mocked checkout',async()=>{
+  mock();
+  assert.equal((await send(checkout,{hash,binding},{CHECKOUT_MODE:'sandbox'})).status,200);
+});
+test('support summary never echoes arbitrary text',async()=>{
+  const {summary}=await import('../public/help.mjs');
+  const date=new Date(0);
+  assert.equal(summary('private resume',date),'ApplyScore 1.5 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
+  assert.match(summary('restore',date),/Restoring a receipt/);
 });

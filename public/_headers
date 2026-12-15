@@ -1,7 +1,8 @@
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Content-Security-Policy: base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'
+  Content-Security-Policy: base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://esm.sh https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://esm.sh https://cdn.jsdelivr.net; frame-src 'none'
   Cross-Origin-Resource-Policy: same-origin
   X-Frame-Options: DENY
+  X-Robots-Tag: noindex, nofollow
   Permissions-Policy: camera=(), microphone=(), geolocation=()

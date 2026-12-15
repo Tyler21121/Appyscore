@@ -1,6 +1,7 @@
-# ApplyScore 1.4 | Sandbox candidate
+# ApplyScore 1.5 | Sandbox candidate
+Read LAUNCH.md first. Keep checkout in sandbox mode.
 
-Built against a650c3b. No credentials, production checkout or database required for the automated tests. Extract the application into a new folder. Preserve the deployed 1.2.4 revision for rollback.
+Built against 0d537ed. No credentials, production checkout or database required for the automated tests. Extract the application into a new folder. Preserve the deployed 1.4 revision for rollback.
 
 ## Try it on Windows
 
@@ -8,19 +9,19 @@ Built against a650c3b. No credentials, production checkout or database required 
 2. Run npm test or double-click Test-Windows.bat. The suite uses mocked Stripe calls and a simulated browser environment. No npm install is required.
 3. Run node tests/sample.mjs sample.pdf in this folder to generate a fictional example for offline design review. This development command is outside public and is never served by Pages.
 4. With Python 3 and the Windows launcher installed, double-click Start-Windows.bat. Visit http://127.0.0.1:8000/ and select Try example then Analyze resume. Expect 57% and four matches. This static preview has no payment functions. The server warning on Unlock is expected locally.
-5. For optional browser tests use Python Playwright and a trusted Chromium installation. Set CHROME to the executable path if necessary and run python tests/browser.py. This smoke test intercepts requests. It does not run real payments. The 1.4 browser test has not been run in the build environment.
+5. For optional browser tests use Python Playwright and a trusted Chromium installation. Set CHROME to the executable path if necessary and run python tests/browser.py. This smoke test intercepts requests. It does not run real payments. The 1.5 browser test needs a working Chromium binary. The build host lacked one.
 
 ## Cloudflare preview after approval
 
-Use the ZIP contents directly at the repository root or apply the separate patch once to a clean copy at a650c3b. Preserve lib, functions, tests and public as siblings. Avoid GitHub uploads into a nested folder. When applying the patch from the project root, place it one level above the repository and run each command separately.
+Use the ZIP contents directly at the repository root or apply the separate patch once to a clean copy at 0d537ed. Preserve lib, functions, tests and public as siblings. Avoid GitHub uploads into a nested folder. When applying the patch from the project root, place it one level above the repository and run each command separately.
 
     git status --short
     git rev-parse HEAD
-    git apply --check ../ApplyScore-1.4.patch
-    git apply ../ApplyScore-1.4.patch
+    git apply --check ../ApplyScore-1.5-support.patch
+    git apply ../ApplyScore-1.5-support.patch
     npm test
 
-Stop on unexpected local changes, a different base or a failed check. Reverse on an otherwise unchanged copy with git apply -R ../ApplyScore-1.4.patch. Pushing main can auto-deploy. Use an isolated preview for testing before any production rollout.
+Stop on unexpected local changes, a different base or a failed check. Reverse on an otherwise unchanged copy with git apply -R ../ApplyScore-1.5-support.patch. Pushing main can auto-deploy. Use an isolated preview for testing before any production rollout.
 
 Pages uses the repository root, build output public, no framework or build command. Set SITE_ORIGIN to the exact preview HTTPS origin. Use an encrypted STRIPE_SECRET_KEY with a standard sandbox test secret and STRIPE_PRICE_ID set to the same sandbox's active one-time USD 9.99 price. No other bindings are required. Do not copy production secrets to an untrusted preview. No live keys are accepted.
 
@@ -35,7 +36,7 @@ Pages uses the repository root, build output public, no framework or build comma
 
 ## Design and limits
 
-- The paid PDF is built in lib/report.js via POST /api/report. Both verify and report independently retrieve the sandbox session with line_items and payment_intent.latest_charge expanded. The backend checks the secret binding, report hash, status, amount, price and charge. It never trusts a browser flag. The original v11 and v12 purchase tags remain compatible. The public legacy scorer supports recovery when extracted terms have changed. The v12 tag remains the payment contract for 1.3.
+- The paid PDF is built in lib/report.js via POST /api/report. Both verify and report independently retrieve the sandbox session with line_items and payment_intent.latest_charge expanded. The backend checks the secret binding, report hash, status, amount, price and charge. It never trusts a browser flag. The original v11 and v12 purchase tags remain compatible. The public legacy scorer supports recovery when extracted terms have changed. The v12 tag remains the payment contract for 1.5.
 - Returning in the original tab uses a pending analysis snapshot for up to 24 hours. A receipt alone cannot reconstruct lost input. Optional 30-day browser storage contains receipt secrets, not documents. This is device-local recovery, not authenticated cross-device access. A charge change is detected on the next check. No background webhooks, refund issuance or revocation of files already saved.
 - The free analysis runs locally. PDF generation sends derived terms and analysis to the server. No application database. The request cap is 64 KiB. The PDF uses English text and standard fonts. The score is a heuristic, not an accuracy claim. Short technical terms, section changes, MS 365 and preferred tags have additional test coverage. Synonyms, ambiguous terms, mixed requirements and non-English text can still be misclassified.
 - Treat this as a prototype. Open source cannot prevent local recreation. External document parsers can access browser data. Vendor and audit dependencies, isolate parsing, add rate limits, define operator support and retention, review legal policies and test Windows, browsers and deployed Pages before real sales. Keep live payments disabled.
@@ -46,4 +47,4 @@ Pages uses the repository root, build output public, no framework or build comma
 
 Analyze the sample, scroll to Writing workshop, and edit the sample line. For example, try “Responsible for resolving 25 Windows tickets” and choose Suggest a rewrite. Review the action verb and supply an outcome only if true. Open Draft a cover letter and enter the organization, role, reason and a real example. Create draft, review it, remove any bracketed prompts and download the text file before changing inputs or opening Checkout. Cover letters are separate from the premium report. No AI service or additional credentials are needed.
 
-The new breakdown explains required, preferred and other terms. For example, matching one of two required terms and one preferred term yields 3 of 5 weighted points, or 60%. A category without terms is marked None detected. The underlying 1.3 calculation and report fingerprints are unchanged. See OPERATIONS.md before any deployment. No live sale or support service is enabled.
+The new breakdown explains required, preferred and other terms. For example, matching one of two required terms and one preferred term yields 3 of 5 weighted points, or 60%. A category without terms is marked None detected. The underlying 1.3 calculation and report fingerprints are unchanged. See OPERATIONS.md before any deployment. Live sales are disabled. Support links open a manual email draft.

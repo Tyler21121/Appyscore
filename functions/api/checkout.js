@@ -2,6 +2,7 @@ import {json,hex,stripe,endpoint,sessionId,priceId,matchesPrice} from './_shared
 
 export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
   if(!hex(binding)) return json({error:'INPUT'},400);
+  if((env.CHECKOUT_MODE ?? 'sandbox') !== 'sandbox') return json({error:'PAUSED'},503);
   const price=env.STRIPE_PRICE_ID;
   if(!priceId(price)) return json({error:'PRICE_CONFIG'},503);
   const s=await stripe(env,'',{
