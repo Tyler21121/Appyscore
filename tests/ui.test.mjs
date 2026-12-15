@@ -26,7 +26,7 @@ test('button through both Pages handlers with only Stripe mocked',async()=>{
     }
     if(options.method==='POST'){
       count++;
-      const form=options.body;
+      const form=new URLSearchParams(options.body);
       session={id:'cs_test_Demo',url:'https://checkout.stripe.com/mock',livemode:false,
     line_items:{has_more:false,data:[{quantity:1,price:{id:'price_Mock',unit_amount:999,currency:'usd',type:'one_time'}}]},
         status:'complete',payment_status:'unpaid',mode:'payment',amount_total:999,currency:'usd',

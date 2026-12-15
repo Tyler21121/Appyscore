@@ -25,26 +25,42 @@ export function endpoint(action){
       if(!data || !hex(data.hash)) throw Error();
     } catch {return json({error:'INPUT'},400)}
     try {return await action(data,origin,env)}
-    catch {return json({error:'PROVIDER'},502)}
+    catch {return json({error:'HANDLER'},500)}
   };
 }
 
 export async function stripe(env,path,body){
-  const r=await fetch('https://api.stripe.com/v1/checkout/sessions'+path,{
-    method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(12000),
-    headers:{Authorization:'Bearer '+env.STRIPE_SECRET_KEY,
-      ...(body?{'Content-Type':'application/x-www-form-urlencoded'}:{})},
-    body:body?new URLSearchParams(body):undefined
-  });
-  if(!body && r.status===404) return {failure:"MISSING"};
-  if(!r.ok){
-    const error=(await r.json().catch(()=>null))?.error;
-    const failure=({401:'AUTH',403:'PERMISSION',429:'RATE_LIMIT'})[r.status] ||
-      (body && (r.status===404 || error?.param==='line_items[0][price]')?'PRICE':
-        r.status===400?'PARAMETERS':'PROVIDER');
-    return {failure};
+  // Never log headers, request bodies, session URLs, or raw provider errors.
+  let stage='REQUEST_SETUP', timer, controller;
+  try {
+    controller=new AbortController();
+    timer=setTimeout(()=>controller.abort(),12000);
+    const options={
+      method:body?'POST':'GET', redirect:'error', signal:controller.signal,
+      headers:{Authorization:'Bearer '+env.STRIPE_SECRET_KEY,
+        ...(body?{'Content-Type':'application/x-www-form-urlencoded'}:{})},
+      body:body?new URLSearchParams(body).toString():undefined
+    };
+    stage='TRANSPORT';
+    const r=await fetch('https://api.stripe.com/v1/checkout/sessions'+path,options);
+    stage='RESPONSE';
+    if(!body && r.status===404) return {failure:'MISSING'};
+    if(!r.ok){
+      const error=(await r.json().catch(()=>null))?.error;
+      const failure=({401:'AUTH',403:'PERMISSION',429:'RATE_LIMIT'})[r.status] ||
+        (body && (r.status===404 || error?.param==='line_items[0][price]')?'PRICE':
+          r.status===400?'PARAMETERS':r.status>=500?'UPSTREAM_5XX':'UPSTREAM_OTHER');
+      return {failure};
+    }
+    const data=await r.json();
+    if(!data || typeof data!=='object' || Array.isArray(data) || 'failure' in data)
+      return {failure:'RESPONSE'};
+    return data;
+  } catch {
+    return {failure:controller?.signal?.aborted?'TIMEOUT':stage};
+  } finally {
+    if(timer!==undefined) clearTimeout(timer);
   }
-  return r.json();
 }
 export async function hash(value){
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))]

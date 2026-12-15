@@ -24,6 +24,13 @@ const errors={
   AUTH:'Stripe rejected the test credentials. Check the Pages secret.',
   INPUT:'Invalid report or session. Analyze again.',
   SESSION:'Stripe did not return a usable hosted test session.',
+  REQUEST_SETUP:'REQUEST_SETUP — The server could not prepare checkout. Check the Pages runtime.',
+  TRANSPORT:'TRANSPORT — The server received no usable HTTP response. Check the connection to Stripe.',
+  TIMEOUT:'TIMEOUT — The request timed out. Check for an existing session before retrying.',
+  RESPONSE:'RESPONSE — The server could not read the checkout response.',
+  HANDLER:'HANDLER — The Pages function could not process the request.',
+  UPSTREAM_5XX:'UPSTREAM_5XX — The payment service returned a server error.',
+  UPSTREAM_OTHER:'UPSTREAM_OTHER — Unexpected payment service status. Check the sandbox logs.',
   PROVIDER:'Stripe request failed. Check test logs and retry.'
 };
 async function api(path,body){

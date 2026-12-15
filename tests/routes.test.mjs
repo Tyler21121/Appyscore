@@ -16,7 +16,7 @@ let calls;
 function mock(data=session,status=200){
   calls=[];
   globalThis.fetch=async (path,opts)=>{
-    calls.push({path,...opts});
+    calls.push({path,...opts,body:opts.body?new URLSearchParams(opts.body):undefined});
     return Response.json(data,{status});
   };
 }
@@ -59,7 +59,7 @@ test('sanitize upstream failures',async()=>{
   mock({message:'private'},401);
   assert.deepEqual(await (await send()).json(),{error:'AUTH'});
   globalThis.fetch=async()=>{throw Error('private')};
-  assert.deepEqual(await (await send()).json(),{error:'PROVIDER'});
+  assert.deepEqual(await (await send()).json(),{error:'TRANSPORT'});
 });
 test('reject bad redirects and non-test sessions',async()=>{
   for(const patch of [{url:null},{url:'https://example.invalid/'},{livemode:true},{id:null}]){
@@ -93,7 +93,7 @@ test('verification outage must not be recorded as unpaid',async()=>{
   mock({},503);
   const r=await send(verify,{id,secret,hash});
   assert.equal(r.status,502);
-  assert.deepEqual(await r.json(),{error:'PROVIDER'});
+  assert.deepEqual(await r.json(),{error:'UPSTREAM_5XX'});
 });
 test('missing price and product ID rejected before Stripe',async()=>{
   for(const value of [undefined,'prod_example','price_',' price_Mock']){
@@ -148,4 +148,43 @@ test('return safe provider categories without private details',async()=>{
     mock({error:{message:'private'}},status);
     assert.deepEqual(await (await send()).json(),{error:category});
   }
+});
+test('non-JSON successful HTTP response is distinct from a transport failure',async()=>{
+  globalThis.fetch=async()=>new Response('private');
+  assert.deepEqual(await (await send()).json(),{error:'RESPONSE'});
+});
+test('untrusted fields cannot substitute a diagnostic code',async()=>{
+  mock({failure:'private'});
+  assert.deepEqual(await (await send()).json(),{error:'RESPONSE'});
+});
+test('runtime setup failure is identified before fetch',async()=>{
+  const req=new Request(origin+'/api/checkout',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({hash,binding})});
+  const saved=globalThis.AbortController;
+  mock();
+  try {
+    globalThis.AbortController=undefined;
+    const response=await checkout({request:req,env});
+    assert.deepEqual(await response.json(),{error:'REQUEST_SETUP'});
+    assert.equal(calls.length,0);
+  } finally {globalThis.AbortController=saved}
+});
+test('form is explicitly encoded with no dependency on static timeout helper',async()=>{
+  let sent;
+  globalThis.fetch=async(path,opts)=>{sent=opts;return Response.json(session)};
+  const timeout=AbortSignal.timeout;
+  try {
+    AbortSignal.timeout=undefined;
+    assert.equal((await send()).status,200);
+    assert.equal(typeof sent.body,'string');
+    assert.equal(new URLSearchParams(sent.body).get('metadata[binding]'),binding);
+    assert.equal(sent.signal.aborted,false);
+  } finally {AbortSignal.timeout=timeout}
+});
+test('aborted requests have their own safe timeout code',async()=>{
+  const original=globalThis.setTimeout;
+  try {
+    globalThis.setTimeout=fn=>{fn();return 0};
+    globalThis.fetch=async(path,opts)=>{opts.signal.throwIfAborted();return Response.json(session)};
+    assert.deepEqual(await (await send()).json(),{error:'TIMEOUT'});
+  } finally {globalThis.setTimeout=original}
 });
