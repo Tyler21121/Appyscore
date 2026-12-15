@@ -22,9 +22,10 @@ function mock(data=session,status=200){
     return Response.json(data,{status});
   };
 }
+let client=0;
 function send(handler=checkout,body={hash,binding},config={},source=origin,type='application/json'){
   return handler({env:{...env,...config},request:new Request(origin+'/api/'+(handler===checkout?'checkout':handler===verify?'verify':'report'),
-    {method:'POST',headers:{Origin:source,'Content-Type':type},body:JSON.stringify(body)})});
+    {method:'POST',headers:{'CF-Connecting-IP':'192.0.2.'+(++client),Origin:source,'Content-Type':type},body:JSON.stringify(body)})});
 }
 test('checkout sends fixed price, metadata and normalized return URLs',async()=>{
   mock();
@@ -321,6 +322,46 @@ test('explicit sandbox still creates a mocked checkout',async()=>{
 test('support summary never echoes arbitrary text',async()=>{
   const {summary}=await import('../public/help.mjs');
   const date=new Date(0);
-  assert.equal(summary('private resume',date),'ApplyScore 1.5 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
+  assert.equal(summary('private resume',date),'ApplyScore 1.6 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
   assert.match(summary('restore',date),/Restoring a receipt/);
+});
+
+test('Stripe retries reuse the key only for identical checkout parameters',async()=>{
+  mock();
+  await send();await send();await send(checkout,{hash,binding:'c'.repeat(64)});
+  const keys=calls.map(c=>c.headers['Idempotency-Key']);
+  assert.match(keys[0],/^as16-[a-f0-9]{64}$/);
+  assert.equal(keys[0],keys[1]);
+  assert.notEqual(keys[0],keys[2]);
+});
+test('only the matching open sandbox session supplies a checkout link',async()=>{
+  const open={...session,status:'open',payment_status:'unpaid',
+    metadata:{...session.metadata,product:'applyscore-v12',price_id:'price_Mock'}};
+  for(const [patch,expected] of [[{},{paid:false,resume:url}],[{status:'expired'},{paid:false,expired:true}],
+    [{livemode:true},{paid:false}],[{url:'https://example.invalid/'},{paid:false}],
+    [{metadata:{...open.metadata,binding:secret}},{paid:false}],[{amount_total:500},{paid:false}]]){
+    mock({...open,...patch});
+    assert.deepEqual(await (await send(verify,{id,hash,secret})).json(),expected);
+  }
+});
+test('checkout throttles the seventh request without contacting Stripe',async()=>{
+  mock();
+  const run=()=>checkout({env,request:new Request(origin+'/api/checkout',{method:'POST',
+    headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':'198.51.100.8'},
+    body:JSON.stringify({hash,binding})})});
+  for(let i=0;i<6;i++)assert.equal((await run()).status,200);
+  const r=await run();
+  assert.equal(r.status,429);
+  assert.equal((await r.json()).error,'THROTTLED');
+  assert.ok(Number(r.headers.get('Retry-After'))>0);
+  assert.equal(calls.length,6);
+});
+test('throttles are separate by client and function, resetting after one minute',async()=>{
+  const limit=(await import('../lib/throttle.js')).makeLimiter();
+  for(const [route,max] of [['checkout',6],['verify',36],['report',12]]){
+    for(let i=0;i<max;i++)assert.equal(limit('a',route,0),0);
+    assert.equal(limit('a',route,59000),1);
+    assert.equal(limit('b',route,59000),0);
+    assert.equal(limit('a',route,60000),0);
+  }
 });

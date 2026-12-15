@@ -1,9 +1,10 @@
+import {throttle} from '../../lib/throttle.js';
 export const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 export const hex=s=>
   typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 export const sessionId=id=>typeof id==='string' && /^cs_test_[A-Za-z0-9]+$/.test(id);
 
-export function endpoint(action){
+export function endpoint(action,route){
   return async ({request,env})=>{
     let origin;
     try {
@@ -19,6 +20,15 @@ export function endpoint(action){
       return json({error:'JSON'},415);
     if(!/^sk_test_[a-zA-Z0-9]+$/.test(env.STRIPE_SECRET_KEY||''))
       return json({error:'TEST_KEY'},503);
+    if(route){
+      const client=await hash(request.headers.get('CF-Connecting-IP') || 'unknown');
+      const retry=throttle(client,route);
+      if(retry){
+        const response=json({error:'THROTTLED'},429);
+        response.headers.set('Retry-After',String(retry));
+        return response;
+      }
+    }
     let data;
     try {
       const reader=request.body.getReader();
@@ -50,7 +60,7 @@ export async function stripe(env,path,body){
     const options={
       method:body?'POST':'GET', redirect:'manual', signal:controller.signal,
       headers:{Authorization:'Bearer '+env.STRIPE_SECRET_KEY,
-        ...(body?{'Content-Type':'application/x-www-form-urlencoded'}:{})},
+        ...(body?{'Idempotency-Key':'as16-'+await hash(body),'Content-Type':'application/x-www-form-urlencoded'}:{})},
       body:body?new URLSearchParams(body).toString():undefined
     };
     stage='TRANSPORT';

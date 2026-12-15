@@ -17,6 +17,9 @@ globalThis.fetch=async (path,opts)=>{
   requests.push([path,body]);
   if(path==='/api/checkout')return Response.json({id:'cs_test_demo',url:'https://checkout.stripe.com/mock'});
   assert.equal(path,'/api/verify');
+  if(mode==='open')return Response.json({paid:false,resume:'https://checkout.stripe.com/existing'});
+  if(mode==='expired')return Response.json({paid:false,expired:true});
+  if(mode==='outage')return Response.json({error:'TRANSPORT'},{status:502});
   return Response.json({paid:mode==='paid',reason:mode==='refund'?'REFUND':undefined});
 };
 async function load(search=''){
@@ -101,4 +104,47 @@ test('writing is local, clear removes draft, and user content stays out of check
   assert.equal(el.draft.value,'');
   assert.equal(el.person.value,'');
   assert.equal(el.rewrite.textContent,'');
+});
+
+for(const state of ['paid','open','expired','unpaid','outage','refund']){
+  test('repeat Unlock checks saved receipt first — '+state,async()=>{
+    await begin();
+    mode=state;
+    const el=await load('?payment=cancel');
+    let destination='';
+    location.assign=url=>{destination=url};
+    await el.premium.onclick();
+    assert.equal(requests[1][0],'/api/verify');
+    assert.equal(requests.filter(([path])=>path==='/api/checkout').length,state==='expired'?2:1);
+    assert.equal(!el.pdf.hidden,state==='paid');
+    assert.equal(destination,state==='open'?'https://checkout.stripe.com/existing':
+      state==='expired'?'https://checkout.stripe.com/mock':'');
+    assert.ok(!JSON.stringify([...Array(session.length)].map((_,i)=>session.getItem(session.key(i)))).includes('https://checkout'));
+  });
+}
+test('lost response reuses the binding and Forget removes it',async t=>{
+  session.clear();device.clear();
+  const el=await load();
+  el.sample.onclick();el.scan.onclick();
+  const original=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original});
+  const attempts=[];
+  globalThis.fetch=async (_,opts)=>{attempts.push(JSON.parse(opts.body));throw Error('offline')};
+  await el.premium.onclick();await el.premium.onclick();
+  assert.equal(attempts.length,2);
+  assert.deepEqual(attempts[0],attempts[1]);
+  el.forget.onclick();
+  assert.equal(session.length,0);
+  await el.premium.onclick();
+  assert.notEqual(attempts[2].binding,attempts[0].binding);
+});
+test('expired attempts do not accumulate in remembered or tab receipts',async()=>{
+  await begin(true);
+  mode='expired';
+  const el=await load('?payment=cancel');
+  el.remember.checked=true;
+  await el.premium.onclick();
+  const key='applyscore-payment:'+requests[0][1].hash;
+  assert.equal(JSON.parse(session.getItem(key)).length,1);
+  assert.equal(JSON.parse(device.getItem('applyscore:receipts')).length,1);
 });

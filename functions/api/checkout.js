@@ -27,4 +27,4 @@ export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
     return json({error:'SESSION'},502);
   if(!matchesPrice(s,price)) return json({error:'PRICE_MISMATCH'},502);
   return json({url:s.url,id:s.id});
-});
+},'checkout');

@@ -56,7 +56,7 @@ def run(p):
     mode='checkout'
     page.evaluate("document.querySelector('#premium').click();document.querySelector('#premium').click()")
     page.wait_for_url('https://checkout.stripe.com/mock')
-    assert len(calls)==3 and set(calls[-1])=={'hash','binding'}
+    assert len(calls)==4 and set(calls[-1])=={'hash','binding'}
     mode='paid'
     page.click('a')
     page.wait_for_selector('#pdf')

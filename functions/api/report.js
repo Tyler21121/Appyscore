@@ -12,4 +12,4 @@ export const onRequestPost=endpoint(async (data,origin,env)=>{
     'Content-Disposition':'attachment; filename="ApplyScore-professional.pdf"',
     'X-Content-Type-Options':'nosniff'
   }});
-});
+},'report');

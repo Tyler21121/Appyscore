@@ -27,6 +27,7 @@ const errors={
   PRICE:'Check that the active price and secret belong to the same Stripe sandbox.',
   PRICE_MISMATCH:'Checkout stopped. The Stripe line item must match the selected $9.99 USD one-time price.',
   PARAMETERS:'Stripe rejected a checkout parameter. Check Workbench Logs.',
+  THROTTLED:'Too many attempts. Wait one minute and use Restore purchase before trying again.',
   RATE_LIMIT:'Too many Stripe requests. Wait before retrying.',
   PERMISSION:'Stripe denied access. Check the sandbox key permissions.',
   AUTH:'Stripe rejected the test credentials. Check the Pages secret.',
@@ -59,6 +60,17 @@ async function api(path,body){
   if(!res.ok) throw Error(Object.prototype.hasOwnProperty.call(errors,data.error)?errors[data.error]:
     'Payment request failed (HTTP '+res.status+').');
   return data;
+}
+const retryPrefix='applyscore:retry:';
+function retrySecret(hash){
+  const key=retryPrefix+hash;
+  const prior=parse(sessionStorage,key,null);
+  const age=Date.now()-prior?.created;
+  if(age>=0 && age<3600000 && /^[a-f0-9]{64}$/.test(prior?.secret))return prior.secret;
+  const secret=[...crypto.getRandomValues(new Uint8Array(32))]
+    .map(x=>x.toString(16).padStart(2,'0')).join('');
+  sessionStorage.setItem(key,JSON.stringify({secret,created:Date.now()}));
+  return secret;
 }
 const pendingKey='applyscore:pending';
 const prefix='applyscore-payment:';
@@ -114,7 +126,8 @@ async function payment(restore,automatic=false){
     if(!globalThis.crypto?.subtle)throw Error('Open the secure HTTPS site.');
     const hash=await digest(current);
     if(current!==report)return;
-    if(restore){
+    const expiredIds=new Set();
+    {
       grant=null;show();
       const candidates=[[current,hash]];
       if($('resume').value && $('job').value){
@@ -122,13 +135,19 @@ async function payment(restore,automatic=false){
         const oldHash=await digest(previous);
         if(oldHash!==hash)candidates.push([previous,oldHash]);
       }
-      let found=0,missing=0,reason='';
+      let found=0,missing=0,expired=0,reason='',resume=null;
       for(const [snapshot,key] of candidates){
         for(const saved of receipts(key)){
           if(current!==report)return;
           found++;
           const result=await api('verify',{id:saved.id,hash:key,secret:saved.secret});
           if(current!==report)return;
+          if(result.expired===true){
+            expired++;
+            if(key===hash)expiredIds.add(saved.id);
+          }
+          if(key===hash && !resume && typeof result.resume==='string' &&
+             result.resume.startsWith('https://checkout.stripe.com/'))resume={url:result.resume,saved};
           if(result.missing)missing++;
           if(result.reason)reason=result.reason;
           if(result.paid===true){
@@ -141,13 +160,22 @@ async function payment(restore,automatic=false){
         }
       }
       if(reason)throw Error(errors[reason]||errors.LOCKED);
-      if(!found)throw Error('No receipt for this report. Use the same browser and original input.');
-      if(missing===found)throw Error('Saved session unavailable. Check the original sandbox before retrying.');
-      throw Error('Payment not confirmed. If you just paid, try Restore again.');
+      if(!restore && resume && found===expired+1){
+        sessionStorage.setItem(pendingKey,JSON.stringify({report:current,hash,created:Date.now()}));
+        if($('remember').checked)remember(resume.saved);
+        location.assign(resume.url);
+        return;
+      }
+      if(!restore && found!==expired)
+        throw Error('An earlier checkout is unresolved. Use Restore purchase or contact Help before paying again.');
+      if(restore && resume)throw Error('Payment not confirmed. Choose Unlock to reopen the existing checkout.');
+      if(restore && found && found===expired)throw Error('Checkout expired without payment. Choose Unlock to start again.');
+      if(restore && !found)throw Error('No receipt for this report. Use the same browser and original input.');
+      if(restore && missing===found)throw Error('Saved session unavailable. Check the original sandbox before retrying.');
+      if(restore)throw Error('Payment not confirmed. If you just paid, try Restore again.');
     }
     sessionStorage.setItem(pendingKey,JSON.stringify({report:current,hash,created:Date.now()}));
-    const secret=[...crypto.getRandomValues(new Uint8Array(32))]
-      .map(x=>x.toString(16).padStart(2,'0')).join('');
+    const secret=retrySecret(hash);
     const binding=await digest(secret);
     if(current!==report)return;
     const {url,id}=await api('checkout',{hash,binding});
@@ -155,7 +183,15 @@ async function payment(restore,automatic=false){
     const saved={id,hash,secret};
     if(!validReceipt(saved)||typeof url!=='string'||!url.startsWith('https://checkout.stripe.com/'))
       throw Error('Invalid Stripe test session.');
-    sessionStorage.setItem(prefix+hash,JSON.stringify([saved,...receipts(hash)]));
+    sessionStorage.setItem(prefix+hash,JSON.stringify([saved,...receipts(hash).filter(s=>!expiredIds.has(s.id))]));
+    sessionStorage.removeItem(retryPrefix+hash);
+    if(expiredIds.size){
+      try{
+        const active=remembered();
+        if(active.some(s=>expiredIds.has(s.id)))
+          localStorage.setItem(deviceKey,JSON.stringify(active.filter(s=>!expiredIds.has(s.id))));
+      }catch{}
+    }
     if($('remember').checked){
       try{remember(saved)}catch{throw Error('Storage unavailable. Uncheck Remember to use this tab only.')}
     }
@@ -175,7 +211,7 @@ $('forget').onclick=()=>{
   try{
     for(let i=sessionStorage.length-1;i>=0;i--){
       const key=sessionStorage.key(i);
-      if(key.startsWith(prefix)||key==='applyscore-payment'||key===pendingKey)sessionStorage.removeItem(key);
+      if(key.startsWith(retryPrefix)||key.startsWith(prefix)||key==='applyscore-payment'||key===pendingKey)sessionStorage.removeItem(key);
     }
   }catch{failed=true}
   grant=null;if(report)show();$('remember').checked=false;

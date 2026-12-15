@@ -5,7 +5,7 @@ const topics = new Map([
 ]);
 export function summary(topic, date = new Date()) {
   const step = topics.get(topic) || 'Other';
-  return ['ApplyScore 1.5 sandbox', 'Help requested at ' + date.toISOString(), 'Step — ' + step].join('\n');
+  return ['ApplyScore 1.6 sandbox', 'Help requested at ' + date.toISOString(), 'Step — ' + step].join('\n');
 }
 if (typeof document !== 'undefined') {
   const field = document.querySelector('#topic');
