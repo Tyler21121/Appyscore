@@ -1,3 +1,4 @@
+import {sharedLimit} from '../../lib/store.js';
 import {throttle} from '../../lib/throttle.js';
 export const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 export const hex=s=>
@@ -22,7 +23,11 @@ export function endpoint(action,route){
       return json({error:'TEST_KEY'},503);
     if(route){
       const client=await hash(request.headers.get('CF-Connecting-IP') || 'unknown');
-      const retry=throttle(client,route);
+      let retry;
+      try{
+        if(env.REQUIRE_DB && env.REQUIRE_DB!=='false' && !env.DB)throw Error();
+        retry=env.DB?await sharedLimit(env.DB,client,route):throttle(client,route);
+      }catch{return json({error:'STORE'},503)}
       if(retry){
         const response=json({error:'THROTTLED'},429);
         response.headers.set('Retry-After',String(retry));

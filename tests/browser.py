@@ -60,6 +60,21 @@ def run(p):
     mode='paid'
     page.click('a')
     page.wait_for_selector('#pdf')
+    page.get_by_text('Recover on another device',exact=True).click()
+    page.fill('#passphrase','example only 123456')
+    with page.expect_download() as download:
+        page.click('#exportReceipt')
+    second=browser.new_page()
+    second.route('**/*',route)
+    second.goto(site)
+    second.click('#sample')
+    second.click('#scan')
+    second.get_by_text('Recover on another device',exact=True).click()
+    second.fill('#passphrase','example only 123456')
+    second.set_input_files('#importReceipt',download.value.path())
+    second.wait_for_selector('#pdf',timeout=8000)
+    assert second.input_value('#passphrase')==''
+    second.close()
     mode='unpaid'
     scan()
     page.click('#restore')

@@ -148,3 +148,40 @@ test('expired attempts do not accumulate in remembered or tab receipts',async()=
   assert.equal(JSON.parse(session.getItem(key)).length,1);
   assert.equal(JSON.parse(device.getItem('applyscore:receipts')).length,1);
 });
+
+test('fresh device restores only a matching Stripe-verified encrypted receipt',async()=>{
+  const {seal,unseal}=await import('../public/transfer.mjs');
+  await begin();
+  const key='applyscore-payment:'+requests[0][1].hash;
+  const [receipt]=JSON.parse(session.getItem(key));
+  const pass='fictional example passphrase';
+  const text=await seal({...receipt,resume:'must omit'},pass);
+  assert.ok(!text.includes(receipt.secret)&&!text.includes(receipt.id));
+  assert.deepEqual(await unseal(text,pass),receipt);
+  const box=JSON.parse(text);
+  box.data=(box.data[0]==='A'?'B':'A')+box.data.slice(1);
+  await assert.rejects(unseal(JSON.stringify(box),pass));
+  await assert.rejects(seal(receipt,'weak'));
+  session.clear();device.clear();requests=[];
+  const el=await load();
+  el.sample.onclick();el.scan.onclick();
+  async function restore(password){
+    el.passphrase.value=password;
+    el.importReceipt.files=[{size:text.length,text:async()=>text}];
+    await el.importReceipt.onchange();
+    assert.equal(el.passphrase.value,'');
+  }
+  await restore('wrong long passphrase');
+  assert.equal(requests.length,0);
+  el.resume.value='Different role';el.resume.input();el.scan.onclick();
+  await restore(pass);
+  assert.equal(requests.length,0);
+  el.sample.onclick();el.scan.onclick();
+  mode='refund';await restore(pass);
+  assert.equal(el.pdf.hidden,true);assert.equal(session.getItem(key),null);
+  mode='paid';await restore(pass);
+  assert.equal(el.pdf.hidden,false);assert.equal(el.exportReceipt.hidden,false);
+  assert.deepEqual(JSON.parse(session.getItem(key)),[receipt]);
+  assert.equal(requests.length,2);
+  for(const [path,body] of requests){assert.equal(path,'/api/verify');assert.deepEqual(body,receipt)}
+});

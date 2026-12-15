@@ -322,7 +322,7 @@ test('explicit sandbox still creates a mocked checkout',async()=>{
 test('support summary never echoes arbitrary text',async()=>{
   const {summary}=await import('../public/help.mjs');
   const date=new Date(0);
-  assert.equal(summary('private resume',date),'ApplyScore 1.6 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
+  assert.equal(summary('private resume',date),'ApplyScore 1.7 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
   assert.match(summary('restore',date),/Restoring a receipt/);
 });
 
@@ -364,4 +364,26 @@ test('throttles are separate by client and function, resetting after one minute'
     assert.equal(limit('b',route,59000),0);
     assert.equal(limit('a',route,60000),0);
   }
+});
+
+test('configured storage outage stops session creation before Stripe',async()=>{
+  mock();
+  for(const cfg of [{REQUIRE_DB:'true'},{DB:{}}])
+    assert.equal((await send(checkout,{hash,binding},cfg)).status,503);
+  assert.equal(calls.length,0);
+});
+test('checkout, verification and refund update one durable sandbox record',async()=>{
+  const DB=(await import('./d1.mjs')).database();
+  mock();
+  assert.equal((await send(checkout,{hash,binding},{DB})).status,200);
+  const row=()=>DB.sql.prepare('SELECT * FROM orders').get();
+  assert.equal(row().verified_at,null);
+  assert.equal((await (await send(verify,{id,secret,hash},{DB})).json()).paid,true);
+  assert.ok(row().verified_at);
+  const refunded=structuredClone(session);
+  refunded.payment_intent.latest_charge.refunded=true;
+  mock(refunded);
+  assert.equal((await (await send(verify,{id,secret,hash},{DB})).json()).paid,false);
+  assert.ok(row().blocked_at);
+  assert.equal(DB.sql.prepare('SELECT count(*) n FROM orders').get().n,1);
 });

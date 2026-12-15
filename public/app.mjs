@@ -1,15 +1,16 @@
+import {seal,unseal} from './transfer.mjs';
 import {breakdown,improve,letter} from './coach.mjs';
 import {analyze as legacy} from './legacy.mjs';
 import {analyze} from './engine.mjs';
 const $=id=>document.getElementById(id);let report=null;let grant=null;const status=t=>$('status').textContent=t;
 let revision=0;
-function reset(){clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
+function reset(){$('passphrase').value=$('importReceipt').value='';clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
 for(const id of ['resume','job'])$(id).addEventListener('input',reset);
 $('clear').onclick=()=>{$('resume').value=$('job').value=$('file').value='';reset();status('Cleared.');};
 $('sample').onclick=()=>{$('resume').value='IT support specialist with Windows, networking, troubleshooting and customer service experience.';$('job').value='Seeking IT support specialist with Windows, networking, troubleshooting, Active Directory, Microsoft 365 and cybersecurity experience.';reset();};
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else if(ext==='docx'){const m=await import('https://esm.sh/mammoth@1.9.0');text=(await (m.default||m).extractRawText({arrayBuffer:await f.arrayBuffer()})).value;}else if(ext==='pdf'){const p=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');p.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';const doc=await p.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;const pages=[];for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i);pages.push((await page.getTextContent()).items.map(x=>x.str||'').join(' '));}text=pages.join('\n');await doc.destroy();}else throw Error('Unsupported file.');if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document: '+e.message+' You can paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
 function tags(id,items){$(id).replaceChildren(...items.map(t=>{const el=document.createElement('span');el.textContent=t;return el;}));}
-function show(){refreshTools(); $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);$('tips').replaceChildren(...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
+function show(){$('exportReceipt').hidden=!grant;refreshTools(); $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);$('tips').replaceChildren(...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
 $('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){status('Enter both fields.');return;}if(report&&!$('results').hidden){$('results').scrollIntoView?.({block:'start'});return;}reset();report=analyze($('resume').value,$('job').value);if(report.score===null){status('No usable terms.');return;}show();status('Analysis complete.');$('results').scrollIntoView?.({block:'start'});};
 async function digest(r){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(r))))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const notice=t=>$('paymentStatus').textContent=t;
@@ -27,6 +28,7 @@ const errors={
   PRICE:'Check that the active price and secret belong to the same Stripe sandbox.',
   PRICE_MISMATCH:'Checkout stopped. The Stripe line item must match the selected $9.99 USD one-time price.',
   PARAMETERS:'Stripe rejected a checkout parameter. Check Workbench Logs.',
+  STORE:'Payment storage is unavailable. Wait and try Restore before paying again.',
   THROTTLED:'Too many attempts. Wait one minute and use Restore purchase before trying again.',
   RATE_LIMIT:'Too many Stripe requests. Wait before retrying.',
   PERMISSION:'Stripe denied access. Check the sandbox key permissions.',
@@ -107,7 +109,7 @@ function receipts(hash){
 let busy=false;
 function lock(yes){
   busy=yes;
-  for(const id of ['premium','restore','pdf','forget','scan','sample','file','clear','resume','job','remember'])
+  for(const id of ['passphrase','exportReceipt','importReceipt','premium','restore','pdf','forget','scan','sample','file','clear','resume','job','remember'])
     $(id).disabled=yes;
 }
 function saveChoice(saved){
@@ -214,6 +216,7 @@ $('forget').onclick=()=>{
       if(key.startsWith(retryPrefix)||key.startsWith(prefix)||key==='applyscore-payment'||key===pendingKey)sessionStorage.removeItem(key);
     }
   }catch{failed=true}
+  $('passphrase').value=$('importReceipt').value='';
   grant=null;if(report)show();$('remember').checked=false;
   const message=failed?'Storage could not be fully cleared. Clear site data in your browser.':'Receipts removed. Close other ApplyScore tabs too.';
   status(message);notice(message);
@@ -306,3 +309,49 @@ $('saveLetter').onclick=()=>{
 };
 
 export const ready=onReturn();
+
+function takePassword(){
+  const value=$('passphrase').value;
+  $('passphrase').value='';
+  return value;
+}
+$('exportReceipt').onclick=async()=>{
+  if(!grant||busy)return;
+  const saved=grant;
+  lock(true);
+  try{
+    const text=await seal(saved,takePassword());
+    if(grant!==saved)return;
+    const link=document.createElement('a');
+    const url=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));
+    link.href=url;link.download='ApplyScore.asreceipt';
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    link.click();
+    notice('Receipt download started. Keep the passphrase separate from the file.');
+  }catch{notice('Cannot export. Use a unique passphrase of at least 14 characters on HTTPS.')}
+  finally{lock(false)}
+};
+$('importReceipt').onchange=async()=>{
+  const file=$('importReceipt').files[0],current=report;
+  $('importReceipt').value='';
+  if(!file||busy||!current)return;
+  lock(true);
+  try{
+    const password=takePassword();
+    let saved;
+    try{
+      if(file.size>4096)throw Error();
+      saved=await unseal(await file.text(),password);
+      if(!validReceipt(saved))throw Error();
+    }catch{notice('Check your encrypted receipt and passphrase.');return}
+    if(saved.hash!==await digest(current)){notice('Analyze the same original inputs before importing.');return}
+    if(current!==report)return;
+    const result=await api('verify',saved);
+    if(current!==report)return;
+    if(result.paid!==true){notice('Receipt not verified. Contact Help before paying again.');return}
+    sessionStorage.setItem(prefix+saved.hash,JSON.stringify([saved,...receipts(saved.hash).filter(s=>s.id!==saved.id)]));
+    grant=saved;show();
+    notice('Payment verified. Premium PDF unlocked.'+saveChoice(saved));
+  }catch{notice('Recovery unavailable. Keep your file and try again later.')}
+  finally{lock(false)}
+};

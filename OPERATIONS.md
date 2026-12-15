@@ -1,8 +1,8 @@
-# ApplyScore 1.6 | Sandbox operations
+# ApplyScore 1.7 | Sandbox operations
 
 ## Before a preview
 
-- Confirm the Git base is ddf13335dbc0cbfad12c6ba4539e2fe15272aa65. Keep it as the rollback point. Do not put this ZIP in a nested folder. Use a dedicated preview origin and sandbox variables as documented in README.md.
+- Confirm the Git base is 8f9caf8633d93487ccf284f7fc9d0be51fd007cd. Keep it as the rollback point. Do not put this ZIP in a nested folder. Use a dedicated preview origin and sandbox variables as documented in README.md.
 - Run npm test. The new tests cover weighted points, template drafting, missing facts, protected report content and clearing writing inputs. The browser smoke test requires a trusted, installed browser. Verify 320, 375, 768 and 1280 pixel widths, keyboard navigation, focus visibility, screen reader feedback, file import, text download, cancel, automatic restore and PDF export before public rollout.
 - Verify downloaded text opens as UTF-8. Try a fictional example. Confirm edits reset stale analysis and do not enter checkout or receipt data. Never use customer resumes in a bug report.
 
@@ -20,13 +20,13 @@ Keep live payments off. Before a commercial launch assign a support owner, verif
 
 ## Rollback
 
-If the preview fails, leave production at 1.5. If an approved deployment later fails, restore the known-good 1.5 Pages build and reconcile Git main before another automatic deployment. Check that the footer, sandbox badge, verification and PDF download agree with the active release. Do not delete purchase data or rotate keys as a routine rollback step.
+If the preview fails, leave production at 1.6. If an approved deployment later fails, restore the known-good 1.6 Pages build and reconcile Git main before another automatic deployment. Check that the footer, sandbox badge, verification and PDF download agree with the active release. Do not delete purchase data or rotate keys as a routine rollback step.
 
-## Phase 1.6 payment safeguards
+## Phase 1.7 payment safeguards
 
 - A repeated Unlock checks available receipts before opening Stripe. A paid receipt unlocks the report. A single matching open checkout may be resumed. Verified expired attempts allow a fresh checkout. A missing session, refund, dispute, ambiguous result or provider outage requires recovery or review. Keep the original tab and do not advise a second purchase.
-- When a creation response is lost, an identical retry in this tab reuses a random binding for up to one hour. The Stripe POST uses a deterministic key derived from its parameters. A distinct browser or tab without the original state may create a separate session. Clearing storage, waiting too long or changing the report or checkout configuration can also bypass retry protection. There is no durable order ledger.
-- Initial limits per hashed client IP per 60-second window are 6 checkout requests, 36 verifications and 12 PDF requests. A 429 includes Retry-After. These are conservative starting values, not measured capacity. A shared network may hit them collectively. Each worker holds up to 4,096 client and route pairs. Entries can be evicted and counters do not cross workers or restarts. Missing IPs share one bucket. Add shared edge enforcement and monitor false positives before accepting real sales.
+- When a creation response is lost, an identical retry in this tab reuses a random binding for up to one hour. The Stripe POST uses a deterministic key derived from its parameters. A distinct browser or tab without the original state may create a separate session. Clearing storage, waiting too long or changing the report or checkout configuration can also bypass retry protection. D1 records payment observations when configured. They do not deduplicate separate purchases.
+- Initial limits per hashed client IP per 60-second window are 6 checkout requests, 36 verifications and 12 PDF requests. A 429 includes Retry-After. These are conservative starting values, not measured capacity. A shared network may hit them collectively. Without D1 each worker holds up to 4,096 client and route pairs. Entries can be evicted and counters do not cross workers or restarts. Missing IPs share one bucket. Configure shared D1 counters and add edge enforcement and monitor false positives before accepting real sales.
 
 ## Support triage
 

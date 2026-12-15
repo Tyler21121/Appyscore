@@ -1,3 +1,5 @@
+import {record} from '../../lib/store.js';
+import {hash as digest} from './_shared.js';
 import {json,hex,stripe,endpoint,sessionId,priceId,matchesPrice} from './_shared.js';
 
 export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
@@ -26,5 +28,6 @@ export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
      !s.url.startsWith('https://checkout.stripe.com/'))
     return json({error:'SESSION'},502);
   if(!matchesPrice(s,price)) return json({error:'PRICE_MISMATCH'},502);
+  if(env.DB)await record(env.DB,await digest(s.id));
   return json({url:s.url,id:s.id});
 },'checkout');
