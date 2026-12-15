@@ -188,3 +188,29 @@ test('aborted requests have their own safe timeout code',async()=>{
     assert.deepEqual(await (await send()).json(),{error:'TIMEOUT'});
   } finally {globalThis.setTimeout=original}
 });
+test('checkout and restore use redirect mode supported by Pages on 2026-12-12',async()=>{
+  const sent=[];
+  globalThis.fetch=async (url,options)=>{
+    // Model the documented pre-flag Workers restriction before network I/O.
+    if(options.redirect==='error') throw new TypeError('Unsupported redirect mode');
+    sent.push(options.redirect);
+    return Response.json(session);
+  };
+  assert.equal((await send()).status,200);
+  assert.deepEqual(await (await send(verify,{id,secret,hash})).json(),{paid:true});
+  assert.deepEqual(sent,['manual','manual']);
+});
+test('redirects never return a checkout URL or payment grant',async()=>{
+  for(const status of [301,302,303,307,308]){
+    const calls=[];
+    globalThis.fetch=async(url,options)=>{
+      calls.push(options.redirect);
+      return new Response(null,{status,headers:{Location:'https://example.invalid/other'}});
+    };
+    for(const res of [await send(),await send(verify,{id,secret,hash})]){
+      assert.equal(res.status,502);
+      assert.deepEqual(await res.json(),{error:'UPSTREAM_OTHER'});
+    }
+    assert.deepEqual(calls,['manual','manual']);
+  }
+});

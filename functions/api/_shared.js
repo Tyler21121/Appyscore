@@ -36,7 +36,7 @@ export async function stripe(env,path,body){
     controller=new AbortController();
     timer=setTimeout(()=>controller.abort(),12000);
     const options={
-      method:body?'POST':'GET', redirect:'error', signal:controller.signal,
+      method:body?'POST':'GET', redirect:'manual', signal:controller.signal,
       headers:{Authorization:'Bearer '+env.STRIPE_SECRET_KEY,
         ...(body?{'Content-Type':'application/x-www-form-urlencoded'}:{})},
       body:body?new URLSearchParams(body).toString():undefined
@@ -44,6 +44,8 @@ export async function stripe(env,path,body){
     stage='TRANSPORT';
     const r=await fetch('https://api.stripe.com/v1/checkout/sessions'+path,options);
     stage='RESPONSE';
+    // Older Workers reject redirect mode error. Never follow a Stripe redirect.
+    if(r.status>=300 && r.status<400) return {failure:'UPSTREAM_OTHER'};
     if(!body && r.status===404) return {failure:'MISSING'};
     if(!r.ok){
       const error=(await r.json().catch(()=>null))?.error;
