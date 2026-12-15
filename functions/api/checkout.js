@@ -1,2 +1,27 @@
-import {json,hex,stripe,allowed} from './_shared.js';
-export async function onRequestPost({request,env}){try{if(!allowed(request,env))return json({error:'Origin'},403);const {hash,binding}=await request.json();if(!hex(hash)||!hex(binding))return json({error:'Invalid'},400);const s=await stripe(env,'checkout/sessions',{mode:'payment','payment_method_types[0]':'card','line_items[0][price_data][currency]':'usd','line_items[0][price_data][unit_amount]':'999','line_items[0][price_data][product_data][name]':'ApplyScore professional report','line_items[0][quantity]':'1','metadata[report_hash]':hash,'metadata[binding]':binding,'metadata[product]':'applyscore-v11',success_url:env.SITE_ORIGIN+'/?payment=success',cancel_url:env.SITE_ORIGIN+'/?payment=cancel'});return json({url:s.url,id:s.id});}catch{return json({error:'Checkout unavailable'},503);}}
+import {json,hex,stripe,endpoint,sessionId,priceId,matchesPrice} from './_shared.js';
+
+export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
+  if(!hex(binding)) return json({error:'INPUT'},400);
+  const price=env.STRIPE_PRICE_ID;
+  if(!priceId(price)) return json({error:'PRICE_CONFIG'},503);
+  const s=await stripe(env,'',{
+    mode:'payment',
+    'payment_method_types[0]':'card',
+    'line_items[0][price]':price,
+    'expand[0]':'line_items',
+    'adaptive_pricing[enabled]':'false',
+    'metadata[price_id]':price,
+    'line_items[0][quantity]':'1',
+    'metadata[report_hash]':hash,
+    'metadata[binding]':binding,
+    'metadata[product]':'applyscore-v12',
+    success_url:origin+'/?payment=success',
+    cancel_url:origin+'/?payment=cancel'
+  });
+  if(s.failure) return json({error:s.failure},502);
+  if(s.livemode!==false || !sessionId(s.id) || typeof s.url!=='string' ||
+     !s.url.startsWith('https://checkout.stripe.com/'))
+    return json({error:'SESSION'},502);
+  if(!matchesPrice(s,price)) return json({error:'PRICE_MISMATCH'},502);
+  return json({url:s.url,id:s.id});
+});

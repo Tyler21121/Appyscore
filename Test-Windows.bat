@@ -1,4 +1,4 @@
 @echo off
 cd /d "%~dp0"
-npm test
+call npm test
 pause

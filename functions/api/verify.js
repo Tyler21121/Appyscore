@@ -1,2 +1,12 @@
-import {json,hex,stripe,allowed,hash as digest,paid} from './_shared.js';
-export async function onRequestPost({request,env}){try{if(!allowed(request,env))return json({error:'Origin'},403);const {id,secret,hash}=await request.json();if(typeof id!=='string'||!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(id)||!hex(secret)||!hex(hash))return json({error:'Invalid'},400);const s=await stripe(env,'checkout/sessions/'+encodeURIComponent(id));return json({paid:paid(s,hash,await digest(secret))});}catch{return json({error:'Verification unavailable'},503);}}
+import {json,hex,stripe,endpoint,sessionId,hash as digest,paid,matchesPrice} from './_shared.js';
+
+export const onRequestPost=endpoint(async ({id,secret,hash},origin,env)=>{
+  if(!sessionId(id)||!hex(secret)) return json({error:'INPUT'},400);
+  const s=await stripe(env,'/'+id+'?expand%5B%5D=line_items');
+  if(s.failure==="MISSING") return json({paid:false,missing:true});
+  if(s.failure) return json({error:s.failure},502);
+  // Preserve older purchases even when the current catalog price changes.
+  const validItem=s.metadata?.product==='applyscore-v11' ||
+    matchesPrice(s,s.metadata?.price_id);
+  return json({paid:validItem && s.id===id && s.livemode===false && paid(s,hash,await digest(secret))});
+});

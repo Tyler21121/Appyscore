@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {onRequestPost as checkout} from '../functions/api/checkout.js';
+import {onRequestPost as verify} from '../functions/api/verify.js';
+import {hash as digest} from '../functions/api/_shared.js';
+import {readFileSync,existsSync,readdirSync} from 'node:fs';
+
+const origin='https://example.invalid', id='cs_test_Mock', secret='b'.repeat(64);
+const hash='a'.repeat(64), binding=await digest(secret);
+const env={STRIPE_PRICE_ID:"price_Mock",SITE_ORIGIN:' '+origin+'/ ',STRIPE_SECRET_KEY:['sk','test','Dummy'].join('_')};
+const url='https://checkout.stripe.com/c/pay/'+id;
+const session={url,id,livemode:false,
+    line_items:{has_more:false,data:[{quantity:1,price:{id:'price_Mock',unit_amount:999,currency:'usd',type:'one_time'}}]},status:'complete',payment_status:'paid',
+  amount_total:999,currency:'usd',mode:'payment',metadata:{report_hash:hash,binding,product:'applyscore-v11'}};
+let calls;
+function mock(data=session,status=200){
+  calls=[];
+  globalThis.fetch=async (path,opts)=>{
+    calls.push({path,...opts});
+    return Response.json(data,{status});
+  };
+}
+function send(handler=checkout,body={hash,binding},config={},source=origin,type='application/json'){
+  return handler({env:{...env,...config},request:new Request(origin+'/api/'+(handler===checkout?'checkout':'verify'),
+    {method:'POST',headers:{Origin:source,'Content-Type':type},body:JSON.stringify(body)})});
+}
+test('checkout sends fixed price, metadata and normalized return URLs',async()=>{
+  mock();
+  const r=await send();
+  assert.deepEqual(await r.json(),{id,url});
+  assert.equal(r.headers.get('Cache-Control'),'no-store');
+  const [c]=calls;
+  assert.equal(c.path,'https://api.stripe.com/v1/checkout/sessions');
+  assert.equal(c.method,'POST');
+  assert.equal(c.body.get('line_items[0][price]'),'price_Mock');
+  assert.equal(c.body.get('expand[0]'),'line_items');
+  assert.equal(c.body.get('metadata[binding]'),binding);
+  assert.equal(c.body.get('metadata[report_hash]'),hash);
+  for(const k of ['success','cancel']) assert.equal(c.body.get(k+'_url'),origin+'/?payment='+k);
+});
+for(const [name,config,source,type,status] of [
+  ['missing origin',{SITE_ORIGIN:''},origin,undefined,503],
+  ['path',{SITE_ORIGIN:origin+'/abc'},origin,undefined,503],
+  ['wrong origin',{},'https://other.invalid',undefined,403],
+  ['wrong content type',{},origin,'application/jsonp',415],
+  ['missing key',{STRIPE_SECRET_KEY:''},origin,undefined,503],
+  ['live key',{STRIPE_SECRET_KEY:['sk','live','Dummy'].join('_')},origin,undefined,503]
+]) test(name,async()=>{
+  mock();assert.equal((await send(checkout,undefined,config,source,type)).status,status);
+  assert.equal(calls.length,0);
+});
+test('reject malformed inputs before network',async()=>{
+  mock();
+  for(const data of [null,{}, {hash,binding:'x'}]) assert.equal((await send(checkout,data)).status,400);
+  assert.equal((await send(verify,{id:'cs_live_Fake',secret,hash})).status,400);
+  assert.equal(calls.length,0);
+});
+test('sanitize upstream failures',async()=>{
+  mock({message:'private'},401);
+  assert.deepEqual(await (await send()).json(),{error:'AUTH'});
+  globalThis.fetch=async()=>{throw Error('private')};
+  assert.deepEqual(await (await send()).json(),{error:'PROVIDER'});
+});
+test('reject bad redirects and non-test sessions',async()=>{
+  for(const patch of [{url:null},{url:'https://example.invalid/'},{livemode:true},{id:null}]){
+    mock({...session,...patch});assert.equal((await send()).status,502);
+  }
+});
+test('verify binds session, test mode, product, payment and report',async()=>{
+  for(const patch of [{},{id:'cs_test_Other'},{livemode:true},{payment_status:'unpaid'},
+    {metadata:{...session.metadata,product:'other'}},{metadata:{...session.metadata,binding:secret}}]){
+    mock({...session,...patch});
+    const r=await send(verify,{id,secret,hash});
+    assert.deepEqual(await r.json(),{paid:Object.keys(patch).length===0});
+    assert.equal(calls[0].method,'GET');
+    assert.ok(new URL(calls[0].path).pathname.endsWith('/'+id));
+  }
+});
+test('all local links and module files exist',()=>{
+  for(const file of readdirSync('public').filter(x=>x.endsWith('.html'))){
+    for(const [,href] of readFileSync('public/'+file,'utf8').matchAll(/(?:href|src)="([^"]+)"/g))
+      assert.ok(existsSync('public'+(href==='/'?'/index.html':href)),href);
+  }
+  assert.ok(existsSync('public/engine.mjs'));
+});
+test('missing Stripe session can be skipped during restore',async()=>{
+  mock({error:{message:'private'}},404);
+  const r=await send(verify,{id,secret,hash});
+  assert.equal(r.status,200);
+  assert.deepEqual(await r.json(),{paid:false,missing:true});
+});
+test('verification outage must not be recorded as unpaid',async()=>{
+  mock({},503);
+  const r=await send(verify,{id,secret,hash});
+  assert.equal(r.status,502);
+  assert.deepEqual(await r.json(),{error:'PROVIDER'});
+});
+test('missing price and product ID rejected before Stripe',async()=>{
+  for(const value of [undefined,'prod_example','price_',' price_Mock']){
+    mock();
+    const r=await send(checkout,undefined,{STRIPE_PRICE_ID:value});
+    assert.equal(r.status,503);
+    assert.deepEqual(await r.json(),{error:'PRICE_CONFIG'});
+    assert.equal(calls.length,0);
+  }
+});
+test('ignore browser price and amount overrides',async()=>{
+  mock();
+  await send(checkout,{hash,binding,price:'price_Other',amount:1});
+  const body=calls[0].body;
+  assert.equal(body.get('metadata[product]'),'applyscore-v12');
+  assert.equal(body.get('metadata[price_id]'),'price_Mock');
+  assert.equal(body.get('line_items[0][price]'),'price_Mock');
+  assert.equal(body.get('line_items[0][quantity]'),'1');
+  assert.equal(body.get('adaptive_pricing[enabled]'),'false');
+  assert.ok(!body.toString().includes('price_data'));
+});
+for(const patch of [{type:'recurring'},{unit_amount:1000},{currency:'eur'},{id:'price_other'}]){
+  test('reject changed catalog item '+JSON.stringify(patch),async()=>{
+    const s=structuredClone(session);
+    Object.assign(s.line_items.data[0].price,patch);
+    s.metadata={...session.metadata,product:'applyscore-v12',price_id:'price_Mock'};
+    mock(s);
+    assert.deepEqual(await (await send()).json(),{error:'PRICE_MISMATCH'});
+    assert.deepEqual(await (await send(verify,{id,secret,hash})).json(),{paid:false});
+  });
+}
+test('restore uses original price after catalog changes',async()=>{
+  mock({...session,metadata:{...session.metadata,product:'applyscore-v12',price_id:'price_Mock'}});
+  const r=await send(verify,{id,secret,hash},{STRIPE_PRICE_ID:'price_Newer'});
+  assert.deepEqual(await r.json(),{paid:true});
+});
+test('restore a genuine legacy session without a catalog binding',async()=>{
+  mock({...session,line_items:undefined});
+  const r=await send(verify,{id,secret,hash},{STRIPE_PRICE_ID:undefined});
+  assert.deepEqual(await r.json(),{paid:true});
+});
+test('missing, extra and wrong quantity items are blocked',async()=>{
+  const item=session.line_items.data[0];
+  for(const line_items of [null,{has_more:true,data:[item]},{has_more:false,data:[item,item]},
+    {has_more:false,data:[{...item,quantity:2}]}]){
+    mock({...session,line_items});
+    assert.deepEqual(await (await send()).json(),{error:'PRICE_MISMATCH'});
+  }
+});
+test('return safe provider categories without private details',async()=>{
+  for(const [status,category] of [[400,'PARAMETERS'],[403,'PERMISSION'],[404,'PRICE'],[429,'RATE_LIMIT']]){
+    mock({error:{message:'private'}},status);
+    assert.deepEqual(await (await send()).json(),{error:category});
+  }
+});

@@ -2,121 +2,55 @@
 > test
 > node --test tests/*.test.mjs
 
-TAP version 13
-# Subtest: exact match
-ok 1 - exact match
-  ---
-  duration_ms: 4.245425
-  type: 'test'
-  ...
-# Subtest: no substring match
-ok 2 - no substring match
-  ---
-  duration_ms: 0.824691
-  type: 'test'
-  ...
-# Subtest: missing terms
-ok 3 - missing terms
-  ---
-  duration_ms: 0.748003
-  type: 'test'
-  ...
-# Subtest: empty job
-ok 4 - empty job
-  ---
-  duration_ms: 0.166787
-  type: 'test'
-  ...
-# Subtest: phrase
-ok 5 - phrase
-  ---
-  duration_ms: 0.707716
-  type: 'test'
-  ...
-# Subtest: case insensitive
-ok 6 - case insensitive
-  ---
-  duration_ms: 0.326786
-  type: 'test'
-  ...
-# Subtest: required weighting
-ok 7 - required weighting
-  ---
-  duration_ms: 0.263097
-  type: 'test'
-  ...
-# Subtest: alias
-ok 8 - alias
-  ---
-  duration_ms: 0.310646
-  type: 'test'
-  ...
-# Subtest: phrase not split
-ok 9 - phrase not split
-  ---
-  duration_ms: 0.732042
-  type: 'test'
-  ...
-# Subtest: experience mentions
-ok 10 - experience mentions
-  ---
-  duration_ms: 1.044332
-  type: 'test'
-  ...
-# Subtest: valid payment
-ok 11 - valid payment
-  ---
-  duration_ms: 0.863256
-  type: 'test'
-  ...
-# Subtest: reject status
-ok 12 - reject status
-  ---
-  duration_ms: 1.201827
-  type: 'test'
-  ...
-# Subtest: reject payment_status
-ok 13 - reject payment_status
-  ---
-  duration_ms: 0.112638
-  type: 'test'
-  ...
-# Subtest: reject mode
-ok 14 - reject mode
-  ---
-  duration_ms: 0.088498
-  type: 'test'
-  ...
-# Subtest: reject amount_total
-ok 15 - reject amount_total
-  ---
-  duration_ms: 0.134632
-  type: 'test'
-  ...
-# Subtest: reject currency
-ok 16 - reject currency
-  ---
-  duration_ms: 0.075003
-  type: 'test'
-  ...
-# Subtest: wrong report
-ok 17 - wrong report
-  ---
-  duration_ms: 0.171706
-  type: 'test'
-  ...
-# Subtest: wrong binding
-ok 18 - wrong binding
-  ---
-  duration_ms: 0.083787
-  type: 'test'
-  ...
-1..18
-# tests 18
-# suites 0
-# pass 18
-# fail 0
-# cancelled 0
-# skipped 0
-# todo 0
-# duration_ms 100.182981
+✔ exact match (3.355534ms)
+✔ no substring match (0.754877ms)
+✔ missing terms (1.209513ms)
+✔ empty job (0.250946ms)
+✔ phrase (0.464604ms)
+✔ case insensitive (0.267158ms)
+✔ required weighting (0.316306ms)
+✔ alias (0.22065ms)
+✔ phrase not split (0.302287ms)
+✔ experience mentions (0.432075ms)
+✔ valid payment (9.64636ms)
+✔ reject status (0.221167ms)
+✔ reject payment_status (0.185344ms)
+✔ reject mode (3.412505ms)
+✔ reject amount_total (0.154181ms)
+✔ reject currency (0.176196ms)
+✔ wrong report (0.139876ms)
+✔ wrong binding (1.846747ms)
+✔ checkout sends fixed price, metadata and normalized return URLs (10.176479ms)
+✔ missing origin (0.818261ms)
+✔ path (0.535963ms)
+✔ wrong origin (0.539126ms)
+✔ wrong content type (1.48706ms)
+✔ missing key (2.082258ms)
+✔ live key (0.473419ms)
+✔ reject malformed inputs before network (2.131178ms)
+✔ sanitize upstream failures (2.944707ms)
+✔ reject bad redirects and non-test sessions (2.285922ms)
+✔ verify binds session, test mode, product, payment and report (14.524717ms)
+✔ all local links and module files exist (0.837611ms)
+✔ missing Stripe session can be skipped during restore (0.661633ms)
+✔ verification outage must not be recorded as unpaid (0.335069ms)
+✔ missing price and product ID rejected before Stripe (0.73028ms)
+✔ ignore browser price and amount overrides (0.500038ms)
+✔ reject changed catalog item {"type":"recurring"} (1.140432ms)
+✔ reject changed catalog item {"unit_amount":1000} (0.843686ms)
+✔ reject changed catalog item {"currency":"eur"} (0.53979ms)
+✔ reject changed catalog item {"id":"price_other"} (0.545855ms)
+✔ restore uses original price after catalog changes (5.594674ms)
+✔ restore a genuine legacy session without a catalog binding (1.520833ms)
+✔ missing, extra and wrong quantity items are blocked (2.335562ms)
+✔ return safe provider categories without private details (2.010207ms)
+✔ button through both Pages handlers with only Stripe mocked (40.186957ms)
+ℹ tests 43
+ℹ suites 0
+ℹ pass 43
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 374.583097
+PASS: mobile Chromium, 404, origin, repeat click, redirect, return, unpaid/paid restore, legacy recovery, quota, edit, cancel, TXT, clear
