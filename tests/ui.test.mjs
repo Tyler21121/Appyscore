@@ -28,6 +28,8 @@ test('button through both Pages handlers with only Stripe mocked',async()=>{
       count++;
       const form=new URLSearchParams(options.body);
       session={id:'cs_test_Demo',url:'https://checkout.stripe.com/mock',livemode:false,
+    payment_intent:{livemode:false,status:'succeeded',latest_charge:{amount:999,currency:'usd',
+      livemode:false,paid:true,refunded:false,amount_refunded:0,disputed:false}},
     line_items:{has_more:false,data:[{quantity:1,price:{id:'price_Mock',unit_amount:999,currency:'usd',type:'one_time'}}]},
         status:'complete',payment_status:'unpaid',mode:'payment',amount_total:999,currency:'usd',
         metadata:Object.fromEntries(['product','binding','report_hash','price_id'].map(k=>[k,form.get('metadata['+k+']')]))};

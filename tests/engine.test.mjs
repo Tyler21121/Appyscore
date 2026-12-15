@@ -1,3 +1,8 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {analyze} from '../public/engine.mjs';
 test('exact match',()=>assert.equal(analyze('Python SQL','Python SQL').score,100));test('no substring match',()=>assert.equal(analyze('JavaScript','Java').score,0));test('missing terms',()=>assert.deepEqual(analyze('Python','Python SQL').missing,['sql']));test('empty job',()=>assert.equal(analyze('Python','the and').score,null));test('phrase',()=>assert.deepEqual(analyze('Active Directory','Active Directory').matched,['active directory']));test('case insensitive',()=>assert.equal(analyze('WINDOWS','Windows').score,100));
 test('required weighting',()=>assert.equal(analyze('Python','Required: SQL\nPreferred: Python').score,33));test('alias',()=>assert.equal(analyze('Office 365','Microsoft 365').score,100));test('phrase not split',()=>assert.deepEqual(analyze('IT support specialist','IT support specialist').matched,['it support specialist']));test('experience mentions',()=>assert.deepEqual(analyze('3 years Python','5 years Python').experience,{requested:[5],stated:[3]}));
+test('short technical skills',()=>assert.equal(analyze('C# Go QA AI','C# Go QA AI').matched.length,4));
+test('requirements give way to duties',()=>assert.equal(analyze('SQL','Requirements:\nPython\nResponsibilities:\nSQL').score,33));
+test('nice to have heading ignored',()=>assert.deepEqual(analyze('SQL','Nice to have: SQL').terms,['sql']));
+test('preferred upgrades an unspecified mention',()=>assert.equal(analyze('SQL','SQL\nPreferred: SQL').entries[0].kind,'preferred'));
+test('MS 365 alias',()=>assert.equal(analyze('MS 365','Microsoft 365').score,100));

@@ -1,17 +1,23 @@
+import {analyze as legacy} from './legacy.mjs';
 import {analyze} from './engine.mjs';
 const $=id=>document.getElementById(id);let report=null;let grant=null;const status=t=>$('status').textContent=t;
 let revision=0;
-function reset(){revision++;notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
+function reset(){revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
 for(const id of ['resume','job'])$(id).addEventListener('input',reset);
 $('clear').onclick=()=>{$('resume').value=$('job').value=$('file').value='';reset();status('Cleared.');};
 $('sample').onclick=()=>{$('resume').value='IT support specialist with Windows, networking, troubleshooting and customer service experience.';$('job').value='Seeking IT support specialist with Windows, networking, troubleshooting, Active Directory, Microsoft 365 and cybersecurity experience.';reset();};
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else if(ext==='docx'){const m=await import('https://esm.sh/mammoth@1.9.0');text=(await (m.default||m).extractRawText({arrayBuffer:await f.arrayBuffer()})).value;}else if(ext==='pdf'){const p=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');p.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';const doc=await p.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;const pages=[];for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i);pages.push((await page.getTextContent()).items.map(x=>x.str||'').join(' '));}text=pages.join('\n');await doc.destroy();}else throw Error('Unsupported file.');if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document: '+e.message+' You can paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
 function tags(id,items){$(id).replaceChildren(...items.map(t=>{const el=document.createElement('span');el.textContent=t;return el;}));}
 function show(){ $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);$('tips').replaceChildren(...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
-$('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){status('Enter both fields.');return;}notice("");grant=null;report=analyze($('resume').value,$('job').value);if(report.score===null){status('No usable terms.');return;}show();status('Analysis complete.');};
+$('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){status('Enter both fields.');return;}reset();report=analyze($('resume').value,$('job').value);if(report.score===null){status('No usable terms.');return;}show();status('Analysis complete.');};
 async function digest(r){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(r))))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const notice=t=>$('paymentStatus').textContent=t;
 const errors={
+  SIZE:'Report too large. Shorten the input.',
+  REFUND:'This payment has a refund. New downloads are disabled.',
+  DISPUTE:'Downloads are paused because the payment is disputed.',
+  CHARGE_PENDING:'Payment details unavailable. Retry Restore before paying again.',
+  LOCKED:'No eligible payment was found.',
   SITE_ORIGIN:'Check SITE_ORIGIN in the active Pages environment.',
   ORIGIN:'Open the exact HTTPS site configured in SITE_ORIGIN.',
   TEST_KEY:'Configure STRIPE_SECRET_KEY with a test secret in Pages.',
@@ -42,6 +48,7 @@ async function api(path,body){
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(body),signal:controller.signal
     });
+    if(path==='report'&&res.ok&&res.headers.get('content-type')==='application/pdf')return await res.blob();
     data=await res.json().catch(()=>null);
   } catch {throw Error('Payment request timed out or could not connect.')}
   finally {clearTimeout(timer)}
@@ -51,65 +58,159 @@ async function api(path,body){
     'Payment request failed (HTTP '+res.status+').');
   return data;
 }
-function sessions(hash,restore){
-  try {
-    const key='applyscore-payment:'+hash;
-    if(!restore){
-      sessionStorage.setItem(key+':probe','1');
-      sessionStorage.removeItem(key+':probe');
+const pendingKey='applyscore:pending';
+const prefix='applyscore-payment:';
+const deviceKey='applyscore:receipts';
+const lifetime=30*86400000;
+function validReceipt(s){
+  return !!s && /^cs_test_[a-zA-Z0-9]+$/.test(s.id)&&
+    /^[a-f0-9]{64}$/.test(s.hash)&&/^[a-f0-9]{64}$/.test(s.secret);
+}
+function parse(store,key,fallback){
+  try {return JSON.parse(store.getItem(key))??fallback} catch {return fallback}
+}
+function remembered(){
+  try{
+    const list=parse(localStorage,deviceKey,[]);
+    const active=list.filter(s=>validReceipt(s)&&s.expires>Date.now());
+    if(active.length!==list.length){
+      try{localStorage.setItem(deviceKey,JSON.stringify(active))}catch{}
     }
-    const list=JSON.parse(sessionStorage.getItem(key)||'[]');
-    const old=JSON.parse(sessionStorage.getItem('applyscore-payment')||'null');
-    if(old?.hash===hash && !list.some(s=>s.id===old.id)) list.push(old);
-    return {key,list};
-  } catch {throw Error('Allow session storage in this tab to use checkout.')}
+    return active;
+  }catch{return []}
+}
+function remember(receipt){
+  const active=remembered().filter(s=>s.id!==receipt.id);
+  localStorage.setItem(deviceKey,JSON.stringify([{...receipt,expires:Date.now()+lifetime},...active]));
+}
+function receipts(hash){
+  const old=parse(sessionStorage,'applyscore-payment',null);
+  const raw=parse(sessionStorage,prefix+hash,[]);
+  const list=[...Array.isArray(raw)?raw:[],old,...remembered()];
+  const seen=new Set();
+  return list.filter(s=>validReceipt(s)&&s.hash===hash&&!seen.has(s.id)&&seen.add(s.id));
 }
 let busy=false;
-async function payment(restore){
-  if(!report || busy) return;
+function lock(yes){
+  busy=yes;
+  for(const id of ['premium','restore','pdf','forget','scan','sample','file','clear','resume','job','remember'])
+    $(id).disabled=yes;
+}
+function saveChoice(saved){
+  if(!$('remember').checked)return '';
+  try{remember(saved);return ' Receipt saved for 30 days.'}
+  catch{return ' Browser storage unavailable. Keep this tab open.'}
+}
+async function payment(restore,automatic=false){
+  if(!report||busy)return;
   const current=report;
-  busy=$('premium').disabled=$('restore').disabled=true;
+  lock(true);
   notice(restore?'Checking payment…':'Opening Stripe test checkout…');
-  try {
-    if(!globalThis.crypto?.subtle) throw Error('Open the secure HTTPS site.');
+  try{
+    if(!globalThis.crypto?.subtle)throw Error('Open the secure HTTPS site.');
     const hash=await digest(current);
-    const {key,list}=sessions(hash,restore);
+    if(current!==report)return;
     if(restore){
-      if(!list.length) throw Error('No session for this report. Use the original tab and identical input.');
-      let missing=0;
-      for(const saved of list){
-        const result=await api('verify',saved);
-        if(current!==report) return;
-        if(result.missing===true) missing++;
-        if(result.paid===true){
-          grant=hash;
-          show();
-          notice('Payment verified. Premium PDF unlocked.');
-          return;
+      grant=null;show();
+      const candidates=[[current,hash]];
+      if($('resume').value && $('job').value){
+        const previous=legacy($('resume').value,$('job').value);
+        const oldHash=await digest(previous);
+        if(oldHash!==hash)candidates.push([previous,oldHash]);
+      }
+      let found=0,missing=0,reason='';
+      for(const [snapshot,key] of candidates){
+        for(const saved of receipts(key)){
+          if(current!==report)return;
+          found++;
+          const result=await api('verify',{id:saved.id,hash:key,secret:saved.secret});
+          if(current!==report)return;
+          if(result.missing)missing++;
+          if(result.reason)reason=result.reason;
+          if(result.paid===true){
+            report=snapshot;grant=saved;
+            show();
+            notice('Payment verified. Premium PDF unlocked.'+saveChoice(saved));
+            status(automatic?'Your paid report was restored automatically.':'Your report is ready.');
+            return;
+          }
         }
       }
-      if(missing===list.length) throw Error('Saved sessions unavailable. Check the original Stripe test account before retrying.');
+      if(reason)throw Error(errors[reason]||errors.LOCKED);
+      if(!found)throw Error('No receipt for this report. Use the same browser and original input.');
+      if(missing===found)throw Error('Saved session unavailable. Check the original sandbox before retrying.');
       throw Error('Payment not confirmed. If you just paid, try Restore again.');
     }
+    sessionStorage.setItem(pendingKey,JSON.stringify({report:current,hash,created:Date.now()}));
     const secret=[...crypto.getRandomValues(new Uint8Array(32))]
       .map(x=>x.toString(16).padStart(2,'0')).join('');
     const binding=await digest(secret);
-    if(current!==report) return;
+    if(current!==report)return;
     const {url,id}=await api('checkout',{hash,binding});
-    if(current!==report) return;
-    if(typeof url!=='string'||!url.startsWith('https://checkout.stripe.com/')||
-        typeof id!=='string'||!/^cs_test_[A-Za-z0-9]+$/.test(id))
+    if(current!==report)return;
+    const saved={id,hash,secret};
+    if(!validReceipt(saved)||typeof url!=='string'||!url.startsWith('https://checkout.stripe.com/'))
       throw Error('Invalid Stripe test session.');
-    try {sessionStorage.setItem(key,JSON.stringify([{id,secret,hash},...list]))}
-    catch {throw Error('Cannot save payment session. Check tab storage.')}
+    sessionStorage.setItem(prefix+hash,JSON.stringify([saved,...receipts(hash)]));
+    if($('remember').checked){
+      try{remember(saved)}catch{throw Error('Storage unavailable. Uncheck Remember to use this tab only.')}
+    }
     location.assign(url);
-  } catch(e){if(current===report) notice(e.message)}
-  finally {busy=$('premium').disabled=$('restore').disabled=false}
+  }catch(e){
+    if(!restore)try{sessionStorage.removeItem(pendingKey)}catch{}
+    if(current===report){notice(e.message);if(automatic)status('Check the payment message below.')}
+  }finally{lock(false)}
 }
 $('premium').onclick=()=>payment(false);
 $('restore').onclick=()=>payment(true);
-const outcome=new URLSearchParams(location.search).get('payment');
-if(outcome==='cancel') status('Checkout canceled. You can continue with free analysis.');
-if(outcome==='success') status('Re-enter the same text, analyze, then select Restore purchase to verify payment.');
-
-$('pdf').onclick=async()=>{const snapshot=report;try{if(!snapshot||!grant||await digest(snapshot)!==grant)return;const {jsPDF}=await import('https://esm.sh/jspdf@2.5.2');if(snapshot!==report||!grant)return;const doc=new jsPDF();let y=35;function page(title,first=false){if(!first)doc.addPage();doc.setFillColor(23,36,58);doc.rect(0,0,210,23,'F');doc.setTextColor(255);doc.setFontSize(17);doc.text('ApplyScore | Professional report',15,15);doc.setTextColor(23,36,58);y=36;line(title,18);}function line(t,size=11){doc.setFontSize(size);for(const l of doc.splitTextToSize(t,180)){if(y>275){doc.addPage();y=20;}doc.text(l,15,y);y+=size*.5+2;}y+=3;}page('01 / Compatibility summary',true);line('Weighted keyword match: '+report.score+'%',24);line('Matched: '+report.matched.length+' / '+report.terms.length);line('Required terms count twice. This is not an employer ATS score or hiring prediction.');line('Matched terms: '+(report.matched.join(', ')||'None'));line('Potential gaps: '+(report.missing.join(', ')||'None'));page('02 / Requirement review');for(const e of report.entries)line(`${e.matched?'Matched':'Review'} | ${e.kind} | ${e.term}`,10);page('03 / Experience and structure');line('Job mentions years: '+(report.experience.requested.join(', ')||'Not detected'));line('Resume mentions years: '+(report.experience.stated.join(', ')||'Not detected'));line('These are text mentions, not verified tenure or qualification.');line('Recognized headings: '+(report.headings.join(', ')||'None detected'));line('Text extraction cannot assess visual layout reliably.');page('04 / Action plan');report.tips.forEach((t,i)=>line(`${i+1}. ${t}`));line('Check the original job posting and verify all requirements manually.');for(let i=1;i<=doc.getNumberOfPages();i++){doc.setPage(i);doc.setFontSize(9);doc.text(`ApplyScore | ${i} / ${doc.getNumberOfPages()}`,15,288);}doc.save('ApplyScore-professional.pdf');}catch(e){notice('PDF export failed; check internet and retry.');}};
+$('forget').onclick=()=>{
+  if(busy)return;
+  if(!confirm('Remove all ApplyScore receipts from this browser and current tab? This can permanently prevent recovery.'))return;
+  let failed=false;
+  try{localStorage.removeItem(deviceKey)}catch{failed=true}
+  try{
+    for(let i=sessionStorage.length-1;i>=0;i--){
+      const key=sessionStorage.key(i);
+      if(key.startsWith(prefix)||key==='applyscore-payment'||key===pendingKey)sessionStorage.removeItem(key);
+    }
+  }catch{failed=true}
+  grant=null;if(report)show();$('remember').checked=false;
+  const message=failed?'Storage could not be fully cleared. Clear site data in your browser.':'Receipts removed. Close other ApplyScore tabs too.';
+  status(message);notice(message);
+};
+$('pdf').onclick=async()=>{
+  if(!grant||!report||busy)return;
+  const current=report;
+  lock(true);notice('Verifying payment and preparing your PDF…');
+  try{
+    const {id,secret,hash}=grant;
+    const blob=await api('report',{id,secret,hash,report:current});
+    if(current!==report)return;
+    if(!(blob instanceof Blob)||blob.type!=='application/pdf')throw Error('No PDF returned.');
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);link.download='ApplyScore-professional.pdf';
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    notice('Your PDF download has started.'+saveChoice(grant));
+  }catch(e){
+    if(current===report){grant=null;show();notice(e.message+' Select Restore to check again.')}
+  }finally{lock(false)}
+};
+async function onReturn(){
+  remembered();
+  const outcome=new URLSearchParams(location.search).get('payment');
+  if(!['cancel','success'].includes(outcome))return;
+  const ticket=revision;
+  try{
+    const saved=parse(sessionStorage,pendingKey,null);
+    sessionStorage.removeItem(pendingKey);
+    if(saved?.report && Date.now()-saved.created<86400000 && await digest(saved.report)===saved.hash){
+      if(ticket!==revision||report)return;
+      report=saved.report;grant=null;show();
+      $('results').scrollIntoView?.({block:'start'});
+      if(outcome==='success'){await payment(true,true);return}
+    }
+  }catch{}
+  status(outcome==='cancel'?'Checkout canceled. You can continue with free analysis.':
+    'Analyze the original input and choose Restore purchase.');
+}
+export const ready=onReturn();

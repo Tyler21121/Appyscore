@@ -21,7 +21,19 @@ export function endpoint(action){
       return json({error:'TEST_KEY'},503);
     let data;
     try {
-      data=await request.json();
+      const reader=request.body.getReader();
+      const decoder=new TextDecoder();
+      let raw='',size=0;
+      for(;;){
+        const {value,done}=await reader.read();
+        if(done)break;
+        if((size+=value.length)>65536){
+          await reader.cancel();
+          return json({error:'SIZE'},413);
+        }
+        raw+=decoder.decode(value,{stream:true});
+      }
+      data=JSON.parse(raw+decoder.decode());
       if(!data || !hex(data.hash)) throw Error();
     } catch {return json({error:'INPUT'},400)}
     try {return await action(data,origin,env)}

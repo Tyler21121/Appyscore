@@ -10,6 +10,8 @@ const hash='a'.repeat(64), binding=await digest(secret);
 const env={STRIPE_PRICE_ID:"price_Mock",SITE_ORIGIN:' '+origin+'/ ',STRIPE_SECRET_KEY:['sk','test','Dummy'].join('_')};
 const url='https://checkout.stripe.com/c/pay/'+id;
 const session={url,id,livemode:false,
+    payment_intent:{livemode:false,status:'succeeded',latest_charge:{amount:999,currency:'usd',
+      livemode:false,paid:true,refunded:false,amount_refunded:0,disputed:false}},
     line_items:{has_more:false,data:[{quantity:1,price:{id:'price_Mock',unit_amount:999,currency:'usd',type:'one_time'}}]},status:'complete',payment_status:'paid',
   amount_total:999,currency:'usd',mode:'payment',metadata:{report_hash:hash,binding,product:'applyscore-v11'}};
 let calls;
@@ -21,7 +23,7 @@ function mock(data=session,status=200){
   };
 }
 function send(handler=checkout,body={hash,binding},config={},source=origin,type='application/json'){
-  return handler({env:{...env,...config},request:new Request(origin+'/api/'+(handler===checkout?'checkout':'verify'),
+  return handler({env:{...env,...config},request:new Request(origin+'/api/'+(handler===checkout?'checkout':handler===verify?'verify':'report'),
     {method:'POST',headers:{Origin:source,'Content-Type':type},body:JSON.stringify(body)})});
 }
 test('checkout sends fixed price, metadata and normalized return URLs',async()=>{
@@ -234,4 +236,67 @@ test('card-only sandbox checkout overrides Managed Payments for this session',as
   assert.deepEqual(form.getAll('managed_payments[enabled]'),['false']);
   assert.equal(form.get('allowed_payment_method_types[0]'),'card');
   assert.deepEqual(await res.json(),{url,id});
+});
+import {onRequestPost as download} from '../functions/api/report.js';
+import {analyze} from '../public/engine.mjs';
+import {render} from '../lib/report.js';
+const report=analyze('Experience\nSQL','Required: SQL Python');
+const body={id,secret,hash:await digest(report),report};
+function purchase(charge={}){
+  const s=structuredClone(session);
+  Object.assign(s.metadata,{report_hash:body.hash,product:'applyscore-v12',price_id:'price_Mock'});
+  Object.assign(s.payment_intent.latest_charge,charge);
+  return s;
+}
+test('report checks paid session, latest charge, and returns private PDF',async()=>{
+  mock(purchase());
+  const r=await send(download,body);
+  assert.equal(r.status,200);
+  assert.equal(r.headers.get('content-type'),'application/pdf');
+  assert.match(r.headers.get('cache-control'),/no-store/);
+  assert.ok(new URL(calls[0].path).searchParams.getAll('expand[]').includes('payment_intent.latest_charge'));
+  const doc=await r.text();
+  assert.match(doc,/^%PDF-1.4/);
+  assert.match(doc,/50%/);
+  assert.match(doc,/%%EOF/);
+});
+for(const [label,change,reason] of [
+  ['partial refund',{amount_refunded:1},'REFUND'],
+  ['full refund',{amount_refunded:999,refunded:true},'REFUND'],
+  ['dispute',{disputed:true},'DISPUTE'],
+  ['unknown refund',{refunded:undefined},'CHARGE_PENDING'],
+  ['live charge',{livemode:true},'CHARGE_PENDING']
+])test('verify and export both block '+label,async()=>{
+  mock(purchase(change));
+  for(const fn of [verify,download]){
+    const res=await send(fn,body);
+    const data=await res.json();
+    assert.equal(data.reason||data.error,reason);
+    assert.notEqual(data.paid,true);
+    if(fn===download)assert.ok(res.status>=400);
+  }
+});
+test('refund after unlock blocks next export',async()=>{
+  mock(purchase());
+  assert.equal((await (await send(verify,body)).json()).paid,true);
+  mock(purchase({refunded:true,amount_refunded:999}));
+  assert.equal((await send(download,body)).status,403);
+});
+test('tampered analysis and oversized payload blocked before Stripe',async()=>{
+  mock(purchase());
+  assert.equal((await send(download,{...body,report:{...report,score:100}})).status,400);
+  assert.equal((await send(download,{...body,extra:'x'.repeat(66000)})).status,413);
+  assert.equal(calls.length,0);
+});
+test('wrong secret and wrong price cannot download',async()=>{
+  mock(purchase());
+  assert.equal((await send(download,{...body,secret:'d'.repeat(64)})).status,403);
+  const s=purchase();s.metadata.price_id='price_Other';mock(s);
+  assert.equal((await send(download,body)).status,403);
+});
+test('long report paginates without dropping last term',()=>{
+  const r=analyze('SQL',Array.from({length:60},(_,i)=>'term'+i).join(' '));
+  const pdf=render(r);
+  assert.match(pdf,/term59/);
+  assert.ok(pdf.match(/\/Type \/Page\b/g).length>=4);
 });

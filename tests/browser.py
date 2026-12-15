@@ -53,7 +53,10 @@ def run(p):
     page.evaluate("document.querySelector('#premium').click();document.querySelector('#premium').click()")
     page.wait_for_url('https://checkout.stripe.com/mock')
     assert len(calls)==3 and set(calls[-1])=={'hash','binding'}
+    mode='paid'
     page.click('a')
+    page.wait_for_selector('#pdf')
+    mode='unpaid'
     scan()
     page.click('#restore')
     page.get_by_text('Payment not confirmed',exact=False).wait_for()

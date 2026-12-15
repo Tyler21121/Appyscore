@@ -1,73 +1,43 @@
-# ApplyScore 1.2 • Sandbox only
+# ApplyScore 1.3 | Sandbox candidate
 
-## Start on Windows
+Built against 8705e5f. No credentials, production checkout or database required for the automated tests. Extract the application into a new folder. Preserve the deployed 1.2.4 revision for rollback.
 
-1. Extract the ZIP into a new folder. Keep your previous version as a backup. You should see public, functions, tests and package.json together. There is no corrected subfolder.
-2. Install Node.js 24 if necessary. In the extracted folder, click the File Explorer address bar, type cmd and press Enter. Run npm test. Expect 43 passes. No npm install, Stripe key or card needed.
-3. For a visual preview, install Python 3 with the Windows py launcher and run Start-Windows.bat. Open http://127.0.0.1:8000/ and choose Try example then Analyze resume. Look for Phase 1.2 in the footer. The Python server serves static files only. Unlock will show a Pages Functions error locally. This is expected.
-4. Optional offline browser checks use Python Playwright with Chromium installed. Run python tests/browser.py. Set CHROME to a compatible browser executable if needed. The browser test intercepts network requests.
+## Try it on Windows
 
-## What changed
+1. Install Node.js 24. Open the extracted folder, type cmd in the File Explorer address bar and press Enter.
+2. Run npm test or double-click Test-Windows.bat. The suite uses mocked Stripe calls and a simulated browser environment. No npm install is required.
+3. Run node tests/sample.mjs sample.pdf in this folder to generate a fictional example for offline design review. This development command is outside public and is never served by Pages.
+4. With Python 3 and the Windows launcher installed, double-click Start-Windows.bat. Visit http://127.0.0.1:8000/ and select Try example then Analyze resume. Expect 57% and four matches. This static preview has no payment functions. The server warning on Unlock is expected locally.
+5. For optional browser tests use Python Playwright and a trusted Chromium installation. Set CHROME to the executable path if necessary and run python tests/browser.py. This smoke test intercepts requests. It does not run real payments. The 1.3 browser test has not been run in the build environment.
 
-The GitHub snapshot e19f903 includes the previous repair under corrected/ while the older root functions/api/checkout.js still emits a generic 503. A Pages project rooted at the repository will use those older functions. This is a confirmed layout conflict. The exact reason for the earlier 503 remains unknown. The successful $10 dashboard request was unrelated.
+## Cloudflare preview after approval
 
-Phase 1.2 puts the repaired app at the project root. The server uses a Stripe catalog price instead of creating inline product data. It requests a single card checkout in USD and checks the returned test session, expanded line item, amount, currency, quantity and price before redirect. Restore checks the original session metadata and saved report binding. Older Phase 1.1 sessions use the previous verification rules. Only standard Stripe test secrets and checkout.stripe.com hosted sessions are supported.
-
-## Cloudflare setup after approval
-
-Pushing to main can trigger automatic production deployment. Keep this copy local until ready. Use a separate test project or preview with its own exact hostname and sandbox settings. A Git-backed Pages project should have the following settings.
-
-| Setting | Value |
-|---|---|
-| Project root | Repository root, usually blank. No corrected or public subfolder here. |
-| Framework | None |
-| Build command | Leave empty |
-| Build output directory | public |
-| Functions directory | functions at the project root, alongside public |
-
-In the Stripe sandbox, open Product catalog, select Apply, then open the $9.99 USD one-time price. Copy its Price ID. It starts with price_. The product ID starts with prod_ and will be rejected. Confirm the selected price is active. The application trusts the operator to select the correct product. Another supported price with the same amount could belong to a different product.
-
-In Cloudflare Workers & Pages, select the project, Settings, Variables and Secrets. Choose the environment that will serve the test. Set these values before the approved deployment.
-
-| Name | Type | Value |
-|---|---|---|
-| SITE_ORIGIN | Text | https://appyscore.pages.dev for the existing production hostname only. For previews use the actual HTTPS preview origin without a path or trailing slash. |
-| STRIPE_SECRET_KEY | Secret | Standard secret beginning sk_test_ from the same Stripe sandbox. Keep it encrypted. Never put keys in source, screenshots or messages. |
-| STRIPE_PRICE_ID | Text | The exact price_ value copied from the sandbox price. No quotes or spaces. |
-
-Production and preview have separate settings. A new deployment is needed to pick up changed bindings. Do not deploy a static-only upload of public. If using the complete ZIP, use its extracted contents as the entire source tree. Avoid adding a second nested app to GitHub.
-
-## Optional Git patch route
-
-The separately supplied patch replaces the old root app and removes the nested duplicate, stale patch and old reports. Keep a backup. Use either the full source or the patch once. Put ApplyScore-1.2.patch one directory above the local Git checkout. In Command Prompt run these individually.
+Use the ZIP contents directly at the repository root or apply the separate patch once to a clean copy at 8705e5f. Preserve lib, functions, tests and public as siblings. Avoid GitHub uploads into a nested folder. When applying the patch from the project root, place it one level above the repository and run each command separately.
 
     git status --short
     git rev-parse HEAD
-    git apply --check ../ApplyScore-1.2.patch
-    git apply ../ApplyScore-1.2.patch
+    git apply --check ../ApplyScore-1.3.patch
+    git apply ../ApplyScore-1.3.patch
     npm test
-    git status --short
 
-Stop if the initial status lists changes, if HEAD differs from e19f903f525242c891223b6a1f4833417d7494d6 or if the check fails. Review the patch before applying. There is no commit or push step. To undo the patch on an otherwise unchanged working tree run git apply -R --check ../ApplyScore-1.2.patch and, only if successful, git apply -R ../ApplyScore-1.2.patch.
+Stop on unexpected local changes, a different base or a failed check. Reverse on an otherwise unchanged copy with git apply -R ../ApplyScore-1.3.patch. Pushing main can auto-deploy. Use an isolated preview for testing before any production rollout.
 
-## Verification after separate approval for a sandbox test
+Pages uses the repository root, build output public, no framework or build command. Set SITE_ORIGIN to the exact preview HTTPS origin. Use an encrypted STRIPE_SECRET_KEY with a standard sandbox test secret and STRIPE_PRICE_ID set to the same sandbox's active one-time USD 9.99 price. No other bindings are required. Do not copy production secrets to an untrusted preview. No live keys are accepted.
 
-Confirm the footer shows Phase 1.2. Use sample data and analyze once. In F12 → Network watch POST /api/checkout. An approved sandbox click creates a test Checkout Session. Expect HTTP 200 and the Stripe-hosted $9.99 USD checkout. Stop there and cancel without entering card details. Do not share the session URL, cookies, headers or response body. The automated tests cover paid restoration without payment. A return URL alone never unlocks a report.
+## What to verify before rollout
 
-| Result | Next check |
-|---|---|
-| Old Checkout unavailable error | Check deployed revision, project root and frontend footer. |
-| HTML or 404/405 | Confirm Pages Functions are deployed with the root project. |
-| ORIGIN or SITE_ORIGIN | Compare exact browser hostname with the active environment. |
-| TEST_KEY or AUTH | Missing or malformed test key, or Stripe rejected authentication. Check the encrypted binding privately. |
-| PRICE_CONFIG | Check spelling and use price_ rather than prod_. |
-| PRICE or PRICE_MISMATCH | Check sandbox, active price, $9.99 USD, one-time billing and quantity. |
-| PARAMETERS or PERMISSION | Review the matching Stripe Workbench request error and sandbox permissions. |
-| RATE_LIMIT or PROVIDER | Wait before retrying. Check provider logs and connectivity. |
-| SESSION | Confirm standard Stripe-hosted test Checkout with no custom domain. |
+1. Use the built-in example. Check that the PDF button is hidden. Open Checkout. Confirm the sandbox label and $9.99 before using any official Stripe test data.
+2. Cancel once. The report should remain free and locked. A success URL by itself must never grant a download.
+3. Complete a separately authorized test payment in the same tab. The derived report should reappear automatically. Verify the PDF unlocks only after the server checks the payment. The original textareas are intentionally empty on return.
+4. Choose Generate and download PDF. Expect two pages for the sample. Confirm the four matches, three gaps and personalized editing plan. Longer requirement lists paginate.
+5. On a private device, opt into Remember before Checkout. Close the tab and reopen the same origin in the same browser profile. Choose Try example, Analyze resume, Restore purchase. A different analysis must remain locked. Forget saved receipts removes current-tab and remembered entries. Close other open tabs too.
+6. Refund and dispute behavior is tested with fixtures. No refunds are issued by the application. Do not modify Stripe records without separate approval. A full or partial refund or disputed charge blocks subsequent downloads, including downloads from an already unlocked screen. If Stripe cannot supply charge details, retry Restore later before making another purchase.
 
-## Limits
+## Design and limits
 
-No live keys. No durable entitlement, cross-device recovery, refund handling or server-enforced PDF generation. Keep the original tab and identical input for restoration. Browser storage loss can prevent recovery. No server rate controls included. Do not use for live sales. Review privacy, terms and contact placeholders first. Scoring is heuristic, extracts up to 60 terms and can omit short terms. Third-party PDF.js, Mammoth and jsPDF CDN imports remain subject to availability and dependency risk. Browser tests cover TXT and simulated payment flows. PDF, DOCX, actual export, Windows execution, real Stripe credentials and deployed Pages behavior remain unverified.
+- The paid PDF is built in lib/report.js via POST /api/report. Both verify and report independently retrieve the sandbox session with line_items and payment_intent.latest_charge expanded. The backend checks the secret binding, report hash, status, amount, price and charge. It never trusts a browser flag. The original v11 and v12 purchase tags remain compatible. The public legacy scorer supports recovery when extracted terms have changed. The v12 tag remains the payment contract for 1.3.
+- Returning in the original tab uses a pending analysis snapshot for up to 24 hours. A receipt alone cannot reconstruct lost input. Optional 30-day browser storage contains receipt secrets, not documents. This is device-local recovery, not authenticated cross-device access. A charge change is detected on the next check. No background webhooks, refund issuance or revocation of files already saved.
+- The free analysis runs locally. PDF generation sends derived terms and analysis to the server. No application database. The request cap is 64 KiB. The PDF uses English text and standard fonts. The score is a heuristic, not an accuracy claim. Short technical terms, section changes, MS 365 and preferred tags have additional test coverage. Synonyms, ambiguous terms, mixed requirements and non-English text can still be misclassified.
+- Treat this as a prototype. Open source cannot prevent local recreation. External document parsers can access browser data. Vendor and audit dependencies, isolate parsing, add rate limits, define operator support and retention, review legal policies and test Windows, browsers and deployed Pages before real sales. Keep live payments disabled.
 
-[Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) · [Cloudflare bindings](https://developers.cloudflare.com/pages/functions/bindings/) · [Stripe logs](https://docs.stripe.com/workbench/overview)
+[Stripe expandable fields](https://docs.stripe.com/api/expanding_objects) | [Charge details](https://docs.stripe.com/api/charges/object) | [Stripe test data](https://docs.stripe.com/testing)
