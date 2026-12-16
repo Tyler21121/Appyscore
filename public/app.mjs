@@ -1,3 +1,4 @@
+import {pendingKey,retryPrefix,fresh,pruneTemporary,hour,day} from './retention.mjs';
 import {seal,unseal} from './transfer.mjs';
 import {breakdown,improve,letter} from './coach.mjs';
 import {analyze as legacy} from './legacy.mjs';
@@ -6,9 +7,9 @@ const $=id=>document.getElementById(id);let report=null;let grant=null;const sta
 let revision=0;
 function reset(){$('passphrase').value=$('importReceipt').value='';clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
 for(const id of ['resume','job'])$(id).addEventListener('input',reset);
-$('clear').onclick=()=>{$('resume').value=$('job').value=$('file').value='';reset();status('Cleared.');};
+$('clear').onclick=()=>{$('resume').value=$('job').value=$('file').value='';$('remember').checked=false;reset();status('Cleared. Saved receipts remain until you choose Forget saved receipts.');};
 $('sample').onclick=()=>{$('resume').value='IT support specialist with Windows, networking, troubleshooting and customer service experience.';$('job').value='Seeking IT support specialist with Windows, networking, troubleshooting, Active Directory, Microsoft 365 and cybersecurity experience.';reset();};
-$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else if(ext==='docx'){const m=await import('https://esm.sh/mammoth@1.9.0');text=(await (m.default||m).extractRawText({arrayBuffer:await f.arrayBuffer()})).value;}else if(ext==='pdf'){const p=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');p.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';const doc=await p.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;const pages=[];for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i);pages.push((await page.getTextContent()).items.map(x=>x.str||'').join(' '));}text=pages.join('\n');await doc.destroy();}else throw Error('Unsupported file.');if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document: '+e.message+' You can paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else if(ext==='docx'){const m=await import('https://esm.sh/mammoth@1.9.0');text=(await (m.default||m).extractRawText({arrayBuffer:await f.arrayBuffer()})).value;}else if(ext==='pdf'){const p=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');p.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';const doc=await p.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;const pages=[];for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i);pages.push((await page.getTextContent()).items.map(x=>x.str||'').join(' '));}text=pages.join('\n');await doc.destroy();}else throw Error('Unsupported file.');if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document. For scanned PDFs use OCR, or paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
 function tags(id,items){$(id).replaceChildren(...items.map(t=>{const el=document.createElement('span');el.textContent=t;return el;}));}
 function show(){$('exportReceipt').hidden=!grant;refreshTools(); $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);$('tips').replaceChildren(...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
 $('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){status('Enter both fields.');return;}if(report&&!$('results').hidden){$('results').scrollIntoView?.({block:'start'});return;}reset();report=analyze($('resume').value,$('job').value);if(report.score===null){status('No usable terms.');return;}show();status('Analysis complete.');$('results').scrollIntoView?.({block:'start'});};
@@ -63,18 +64,18 @@ async function api(path,body){
     'Payment request failed (HTTP '+res.status+').');
   return data;
 }
-const retryPrefix='applyscore:retry:';
+
 function retrySecret(hash){
   const key=retryPrefix+hash;
   const prior=parse(sessionStorage,key,null);
-  const age=Date.now()-prior?.created;
-  if(age>=0 && age<3600000 && /^[a-f0-9]{64}$/.test(prior?.secret))return prior.secret;
+
+  if(fresh(prior?.created,hour) && /^[a-f0-9]{64}$/.test(prior?.secret))return prior.secret;
   const secret=[...crypto.getRandomValues(new Uint8Array(32))]
     .map(x=>x.toString(16).padStart(2,'0')).join('');
   sessionStorage.setItem(key,JSON.stringify({secret,created:Date.now()}));
   return secret;
 }
-const pendingKey='applyscore:pending';
+
 const prefix='applyscore-payment:';
 const deviceKey='applyscore:receipts';
 const lifetime=30*86400000;
@@ -239,6 +240,8 @@ $('pdf').onclick=async()=>{
   }finally{lock(false)}
 };
 async function onReturn(){
+  try{pruneTemporary(sessionStorage)}catch{} // Storage can be disabled.
+
   remembered();
   const outcome=new URLSearchParams(location.search).get('payment');
   if(!['cancel','success'].includes(outcome))return;
@@ -246,7 +249,7 @@ async function onReturn(){
   try{
     const saved=parse(sessionStorage,pendingKey,null);
     sessionStorage.removeItem(pendingKey);
-    if(saved?.report && Date.now()-saved.created<86400000 && await digest(saved.report)===saved.hash){
+    if(saved?.report && fresh(saved.created,day) && await digest(saved.report)===saved.hash){
       if(ticket!==revision||report)return;
       report=saved.report;grant=null;show();
       $('results').scrollIntoView?.({block:'start'});

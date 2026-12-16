@@ -99,7 +99,11 @@ def run(p):
     page.set_input_files('#file',dict(name='test.txt',mimeType='text/plain',buffer=b'Python SQL'))
     page.get_by_text('Document loaded.').wait_for()
     assert page.input_value('#resume')=='Python SQL'
+    page.fill('#job','Required: Python and SQL experience.')
+    page.click('#scan')
+    page.check('#remember')
     page.click('#clear')
+    assert not page.is_checked('#remember')
     assert not page.input_value('#resume')
     page.goto(site+"/support.html")
     page.select_option("#topic","pdf")

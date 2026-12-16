@@ -56,7 +56,12 @@ test('button through both Pages handlers with only Stripe mocked',async()=>{
   assert.equal(elements.results.hidden,true);
   file.files=[{name:'example.txt',size:4,text:async()=>'test'}];
   const read=file.onchange();
+  elements.remember.checked=true;
+  elements.passphrase.value="temporary";
   clear.onclick();
   await read;
+  assert.equal(elements.remember.checked,false);
+  assert.equal(elements.passphrase.value,"");
+  assert.ok([...saved.keys()].some(k=>k.startsWith("applyscore-payment:")));
   assert.equal(resume.value,'');
 });
