@@ -1,11 +1,11 @@
-# ApplyScore 1.7 | Sandbox launch checklist
+# ApplyScore 1.9 | Sandbox launch checklist
 
-**Decision — local candidate only.** Keep 1.6 publicly deployed while testing. No live keys, live sales, outbound email or automatic refunds. The webhook receives Stripe event notifications. Support staff must review the history manually.
+**Decision — local candidate only.** Keep 1.8 publicly deployed while testing. No live keys, live sales, outbound email or automatic refunds. The webhook receives Stripe event notifications. Support staff must review the history manually.
 
 ## Start on Windows
 
-1. Extract ApplyScore-1.7.zip to a new folder. Keep the old version. Install Node.js 24 if needed. Double-click Test-Windows.bat. Expect 108 tests to pass. SQLite may print an experimental warning. No npm installation, credentials or hosted database are needed.
-2. Start-Windows.bat with Python opens a static preview. Try example and Analyze resume should show 57%. Expand Recover on another device. Payment functions require a separate Pages preview. Use only fictional data.
+1. Extract ApplyScore-1.9.zip to a new folder. Keep the old version. Install Node.js 24 if needed. Double-click Test-Windows.bat. Expect 118 tests to pass. SQLite may print an experimental warning. No npm installation, credentials or hosted database are needed.
+2. Start-Windows.bat with Node.js 24 opens a local preview. Try example and Analyze resume should show 57%. Expand Recover on another device. Payment functions require a separate Pages preview. Use only fictional data.
 3. For Git users, README.md explains the alternative patch. Use the ZIP or the patch once. Do not push main to test. It automatically publishes changes.
 
 ## Isolated preview setup after separate approval
@@ -22,7 +22,7 @@
 - On an approved preview, run the cancel, resume and purchase checks in README.md. Verify one session, a verified PDF and a matching payment_history entry. Repeated delivery of the same event should not add a second notice.
 - On the first private device, choose Recover on another device after unlocking. Enter a unique passphrase of at least 14 characters and export the receipt. Store file and passphrase separately. Use a second clean browser profile and paste the same fictional inputs. Analyze, enter the passphrase, then select the receipt file. Download the PDF. Do not start another checkout. Check an incorrect passphrase and different report remain locked. Lost files and passwords cannot be recovered by email.
 - Verify throttling with local tests. Shared limits per network address per calendar minute are 6 checkout, 36 verify and 12 report calls. Several users may share an address. This does not replace edge traffic filtering. Keep refund and dispute testing mocked. Do not modify Stripe records.
-- Run python tests/browser.py with Python Playwright and Chromium. The local build host lacks Chromium. Windows, actual mobile browsers, remote D1 and hosted webhook delivery have not been tested for 1.7.
+- Run python tests/browser.py with Python Playwright and Chromium. The local build host lacks Chromium. Windows, actual mobile browsers, remote D1 and hosted webhook delivery have not been tested for 1.9.
 
 ## Read-only reconciliation
 
@@ -34,6 +34,6 @@ A created order is a sandbox checkout attempt. It may be canceled or unpaid. Amo
 
 ## Stop before real sales
 
-- Assign a support owner and verify mailbox delivery. Approve pricing, tax treatment, refund policy, escalation, data retention and deletion. Current records persist until operator removal. Establish backups and test restoration. Never request exported receipts, passphrases, card information or resume contents.
+- Assign a support owner and verify mailbox delivery. Approve pricing, tax treatment, refund policy, escalation, data retention and deletion. Other payment records persist until operator removal. Establish backups and test restoration. Never request exported receipts, passphrases, card information or resume contents.
 - Isolate third-party parsers from receipt handling. Review passphrase recovery limitations, abuse monitoring, rate limits, alert delivery and purchase reconciliation. No account lookup, guaranteed deduplication across unrelated browsers or email notifications are included.
-- Require a separate live integration review and explicit activation approval. The current application rejects live keys and sessions. For rollback leave main at 1.6, pause preview checkout and preserve records. Coordinate removal of any approved test destination before retiring the preview. Do not drop tables or delete purchases during rollback.
+- Require a separate live integration review and explicit activation approval. The current application rejects live keys and sessions. For rollback leave main at 1.8, pause preview checkout and preserve records. Coordinate removal of any approved test destination before retiring the preview. Do not drop tables or delete purchases during rollback.

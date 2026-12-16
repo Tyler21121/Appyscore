@@ -1,3 +1,5 @@
+import {stopReader,readDocument} from './read.mjs';
+import {receiptEmail} from './launch.mjs';
 import {pendingKey,retryPrefix,fresh,pruneTemporary,hour,day} from './retention.mjs';
 import {seal,unseal} from './transfer.mjs';
 import {breakdown,improve,letter} from './coach.mjs';
@@ -5,19 +7,21 @@ import {analyze as legacy} from './legacy.mjs';
 import {analyze} from './engine.mjs';
 const $=id=>document.getElementById(id);let report=null;let grant=null;const status=t=>$('status').textContent=t;
 let revision=0;
-function reset(){$('passphrase').value=$('importReceipt').value='';clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
+function reset(){stopReader();$('passphrase').value=$('importReceipt').value='';clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
 for(const id of ['resume','job'])$(id).addEventListener('input',reset);
 $('clear').onclick=()=>{$('resume').value=$('job').value=$('file').value='';$('remember').checked=false;reset();status('Cleared. Saved receipts remain until you choose Forget saved receipts.');};
 $('sample').onclick=()=>{$('resume').value='IT support specialist with Windows, networking, troubleshooting and customer service experience.';$('job').value='Seeking IT support specialist with Windows, networking, troubleshooting, Active Directory, Microsoft 365 and cybersecurity experience.';reset();};
-$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else if(ext==='docx'){const m=await import('https://esm.sh/mammoth@1.9.0');text=(await (m.default||m).extractRawText({arrayBuffer:await f.arrayBuffer()})).value;}else if(ext==='pdf'){const p=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');p.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';const doc=await p.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;const pages=[];for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i);pages.push((await page.getTextContent()).items.map(x=>x.str||'').join(' '));}text=pages.join('\n');await doc.destroy();}else throw Error('Unsupported file.');if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document. For scanned PDFs use OCR, or paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else text=await readDocument(f,ext);if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document. For scanned PDFs use OCR, or paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
 function tags(id,items){$(id).replaceChildren(...items.map(t=>{const el=document.createElement('span');el.textContent=t;return el;}));}
-function show(){$('exportReceipt').hidden=!grant;refreshTools(); $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);$('tips').replaceChildren(...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
+function show(){
+  $('emailCopy').hidden=$('lockReceipt').hidden=!grant;
+$('exportReceipt').hidden=!grant;refreshTools(); $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);$('tips').replaceChildren(...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
 $('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){status('Enter both fields.');return;}if(report&&!$('results').hidden){$('results').scrollIntoView?.({block:'start'});return;}reset();report=analyze($('resume').value,$('job').value);if(report.score===null){status('No usable terms.');return;}show();status('Analysis complete.');$('results').scrollIntoView?.({block:'start'});};
 async function digest(r){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(r))))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const notice=t=>$('paymentStatus').textContent=t;
 const errors={
   SIZE:'Report too large. Shorten the input.',
-  REFUND:'This payment has a refund. New downloads are disabled.',
+  REFUND:'This payment has a full or partial refund. New downloads are disabled. Open Help for a refund review.',
   DISPUTE:'Downloads are paused because the payment is disputed.',
   CHARGE_PENDING:'Payment details unavailable. Retry Restore before paying again.',
   LOCKED:'No eligible payment was found.',
@@ -89,14 +93,15 @@ function parse(store,key,fallback){
 function remembered(){
   try{
     const list=parse(localStorage,deviceKey,[]);
-    const active=list.filter(s=>validReceipt(s)&&s.expires>Date.now());
+    const active=list.filter(s=>validReceipt(s)&&Number.isSafeInteger(s.expires)&&s.expires>Date.now()&&s.expires<=Date.now()+lifetime);
     if(active.length!==list.length){
       try{localStorage.setItem(deviceKey,JSON.stringify(active))}catch{}
     }
     return active;
   }catch{return []}
 }
-function remember(receipt){
+function remember({id,secret,hash}){
+  const receipt={id,secret,hash};
   const active=remembered().filter(s=>s.id!==receipt.id);
   localStorage.setItem(deviceKey,JSON.stringify([{...receipt,expires:Date.now()+lifetime},...active]));
 }
@@ -110,7 +115,7 @@ function receipts(hash){
 let busy=false;
 function lock(yes){
   busy=yes;
-  for(const id of ['passphrase','exportReceipt','importReceipt','premium','restore','pdf','forget','scan','sample','file','clear','resume','job','remember'])
+  for(const id of ['emailCopy','lockReceipt','passphrase','exportReceipt','importReceipt','premium','restore','pdf','forget','scan','sample','file','clear','resume','job','remember'])
     $(id).disabled=yes;
 }
 function saveChoice(saved){
@@ -256,7 +261,7 @@ async function onReturn(){
       if(outcome==='success'){await payment(true,true);return}
     }
   }catch{}
-  status(outcome==='cancel'?'Checkout canceled. You can continue with free analysis.':
+  status(outcome==='cancel'?'Checkout canceled. Your report is still here. Unlock reopens an available session. Use Restore if payment may have completed.':
     'Analyze the original input and choose Restore purchase.');
 }
 let displayed=null;
@@ -357,4 +362,50 @@ $('importReceipt').onchange=async()=>{
     notice('Payment verified. Premium PDF unlocked.'+saveChoice(saved));
   }catch{notice('Recovery unavailable. Keep your file and try again later.')}
   finally{lock(false)}
+};
+
+$('emailCopy').onclick=async()=>{
+  if(!grant||busy)return;
+  const saved=grant;
+  lock(true);
+  try{
+    const {id,hash,secret}=saved;
+    const result=await api('verify',{id,hash,secret});
+    if(saved!==grant)return;
+    if(result.paid!==true){
+      grant=null;show();notice(errors[result.reason]||errors.LOCKED);return;
+    }
+    const a=document.createElement('a');
+    const url=URL.createObjectURL(new Blob([receiptEmail()],{type:'message/rfc822'}));
+    a.href=url;a.download='ApplyScore-test.eml';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    notice('Test email downloaded. Nothing was sent.');
+  }catch{notice('Could not verify payment. Try Restore before retrying.')}
+  finally{lock(false)}
+};
+
+$('lockReceipt').onclick=()=>{
+  if(!grant||busy||!confirm('Keep an encrypted backup before continuing. Remove this saved receipt from this tab and browser? You may lose access.'))return;
+  const {id,hash}=grant;
+  grant=null;
+  $('remember').checked=false;
+  $('passphrase').value='';
+  show();
+  let partial=false;
+  for(const kind of ['sessionStorage','localStorage']){
+    try{
+      const store=globalThis[kind];
+      const key=kind==='sessionStorage'?prefix+hash:deviceKey;
+      const list=JSON.parse(store.getItem(key)||'[]');
+      const rest=list.filter(x=>x.id!==id);
+      if(rest.length)store.setItem(key,JSON.stringify(rest));
+      else store.removeItem(key);
+      if(kind==='sessionStorage'){
+        if(JSON.parse(store.getItem('applyscore-payment')||'null')?.id===id)store.removeItem('applyscore-payment');
+        store.removeItem(retryPrefix+hash);
+        store.removeItem(pendingKey);
+      }
+    }catch{partial=true}
+  }
+  notice(partial?'Local removal incomplete. Clear site data before leaving.':'Report locked. Close other tabs and use your encrypted backup to recover.');
 };

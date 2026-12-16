@@ -1,3 +1,4 @@
+import {notifyReceipt} from '../../lib/mail.js';
 import {json,hash,sessionId,hex} from './_shared.js';
 const checkout=new Set(['checkout.session.completed','checkout.session.expired',
   'checkout.session.async_payment_succeeded','checkout.session.async_payment_failed']);
@@ -55,6 +56,7 @@ export async function onRequestPost({request,env}){
     if(sid&&pi)await db.batch([insert,db.prepare(
       'UPDATE orders SET intent_digest=COALESCE(intent_digest,?) WHERE session_digest=?').bind(pi,sid)]);
     else await insert.run();
+    if(sid)await notifyReceipt(env,event,obj,sid);
     return json({received:true});
   }catch{return json({error:'RETRY'},503)}
 }

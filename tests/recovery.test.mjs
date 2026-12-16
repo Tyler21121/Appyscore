@@ -185,3 +185,24 @@ test('fresh device restores only a matching Stripe-verified encrypted receipt',a
   assert.equal(requests.length,2);
   for(const [path,body] of requests){assert.equal(path,'/api/verify');assert.deepEqual(body,receipt)}
 });
+
+test('lock removes only the unlocked receipt and requires recovery',async()=>{
+  await begin(true);
+  const el=await load('?payment=success');
+  session.setItem('other','keep');
+  el.lockReceipt.onclick();
+  assert.equal(el.pdf.hidden,true);
+  assert.equal(el.emailCopy.hidden,true);
+  assert.equal(device.length,0);
+  assert.equal(session.getItem('other'),'keep');
+  await el.restore.onclick();
+  assert.match(el.paymentStatus.textContent,/No receipt/);
+});
+test('refunded purchase cannot generate a new receipt email',async()=>{
+  await begin();
+  const el=await load('?payment=success');
+  mode='refund';
+  await el.emailCopy.onclick();
+  assert.equal(el.pdf.hidden,true);
+  assert.match(el.paymentStatus.textContent,/refund/);
+});

@@ -53,3 +53,33 @@ nav a{padding:8px 0}#resume,#job{min-height:155px}
 .transfer summary {cursor:pointer;font-weight:700}
 .transfer input {display:block;box-sizing:border-box;max-width:100%;padding:.75rem;margin:.5rem 0 1rem;font:inherit}
 .transfer input[type=password] {width:100%;border:1px solid #64748b;border-radius:8px}
+
+/* Phase 1.9 */
+body{background:#f5f7f6;color:#122f32}
+.hero{padding:clamp(24px,5vw,58px) 0;gap:32px}
+.hero h1{color:#12363b;line-height:1.08}
+.hero em{color:#086857}
+.hero aside{background:#103e42;color:white;border:0;border-radius:22px;padding:26px;box-shadow:0 16px 36px #103e421a}
+.hero aside .kicker{color:#a7e9d2}
+.hero aside li{color:#fff;border-color:#ffffff30}
+.hero aside li::before{color:#a7e9d2}
+.panel{border-color:#d3e0dd;box-shadow:0 5px 16px #15454806}
+button:not(.secondary){background:#086553;color:white}
+button:not(.secondary):hover{background:#094a40}
+button,select,input[type=file],summary{min-height:44px}
+select{max-width:100%;padding:.65em;font:inherit;border:1px solid #618480;border-radius:8px}
+#area,#rating{margin-bottom:14px}
+:focus-visible{outline:3px solid #b45800;outline-offset:3px}
+[hidden]{display:none!important}
+@media(max-width:760px){
+ header,footer,nav{flex-wrap:wrap;gap:10px}
+ nav a{display:inline-flex;align-items:center;min-height:44px}
+ .hero,.columns{grid-template-columns:minmax(0,1fr)}
+ .hero aside{display:block;padding:16px}
+ main{padding:14px}
+ .panel{padding:16px;overflow-wrap:anywhere}
+ .actions button{width:100%}
+ textarea,input,select{font-size:16px;max-width:100%}
+ #job,#resume{min-height:10rem}
+ .columns>*,.hero>*{min-width:0}
+}
