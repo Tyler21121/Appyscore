@@ -51,3 +51,16 @@ test('checkout prunes old expired sessions but preserves ambiguous and protected
   assert.deepEqual(db.sql.prepare('SELECT session_digest FROM orders ORDER BY 1').all().map(x=>x.session_digest),['blocked','conflict','intent','paid','recent','unknown']);
   assert.equal(db.sql.prepare("SELECT count(*) n FROM notices WHERE event_digest='old'").get().n,0);
 });
+test('editing a feedback draft replaces prior selections without nesting mail links',async t=>{
+  const controls={'#area':{value:'analysis'},'#rating':{value:'Helpful'},'#feedbackText':{},'#draftMail':{}};
+  globalThis.document={querySelector:q=>controls[q]||(controls['#draftMail'].href?controls['#draftMail']:{href:'mailto:support@example.invalid'})};
+  t.after(()=>delete globalThis.document);
+  await import('../public/contact.mjs');
+  controls['#area'].value='refund';
+  controls['#area'].onchange();
+  controls['#rating'].value='Blocked';
+  controls['#rating'].onchange();
+  const url=new URL(controls['#draftMail'].href);
+  assert.deepEqual(url.searchParams.getAll('body'),['ApplyScore 1.9 sandbox · Refund review · Blocked']);
+  assert.equal(url.searchParams.get('body'),controls['#feedbackText'].textContent);
+});
