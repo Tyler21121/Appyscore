@@ -1,12 +1,14 @@
-# ApplyScore 1.9.1 • local sandbox preview
-This is a separate Windows-ready source copy of Phase 1.8 plus the changes below. Production remains unchanged. No keys are needed.
+# ApplyScore 2.0 • local sandbox preview
+This sandbox candidate builds on Phase 1.9.1. Read REVIEW-2.0.md for the changes and limits. Production remains unchanged. No keys are needed.
 
 ## Open it on Windows
 1. Extract the full ZIP to a new folder. Leave Phase 1.8 in place. If needed, install Node.js 24 from https://nodejs.org/.
-2. Open the extracted folder containing package.json. Double-click Test-Windows.bat. Expect 126 passes. A SQLite warning can appear.
+2. Open the extracted folder containing package.json. Double-click Test-Windows.bat. Expect 136 passes. A SQLite warning can appear.
 3. Double-click Start-Windows.bat. Keep the server window open. If needed open http://127.0.0.1:8000/ in your browser. Choose Try example and Analyze resume. Expect 57%. Close the server window to stop it.
 4. Open Help to review the feedback options. Open a draft only if desired. You decide whether to send it. Use fictional data throughout.
-5. Local checkout is intentionally paused. The payment tests use mocks. Never enter real payment details. The separate patch is for Git users who prefer to apply changes to f97b885. Do not apply the patch on top of the ZIP.
+5. Local checkout is intentionally paused. The payment tests use mocks. Never enter real payment details. The separate patch is for Git users who prefer to apply changes to 646ffb6. Do not apply the patch on top of the ZIP.
+
+To see the new sample, open a command prompt in this folder and run `node tests/sample.mjs sample.pdf`. Open sample.pdf and review page 3.
 
 ## Ten areas to review
 1. Document import. PDF and DOCX processing runs in a temporary frame restricted to scripts, using a dedicated message channel. It has no same-origin permission. Limits include 10 MB, 50 PDF pages, 200,000 extracted characters and a 25 second timeout. The frame is removed on reset. Limits do not guarantee bounded parser memory. PDF.js 5.6.205 is bundled with its license. DOCX uses native raw deflate and reads the main Word text only. An older browser may need pasted text. The frame blocks network connections.

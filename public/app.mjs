@@ -27,6 +27,7 @@ const notice=t=>$('paymentStatus').textContent=t;
 const errors={
   SIZE:'Report too large. Shorten the input.',
   REFUND:'This payment has a full or partial refund. New downloads are disabled. Open Help for a refund review.',
+  REVIEW:'This payment needs review. Contact Help before paying again.',
   DISPUTE:'Downloads are paused because the payment is disputed.',
   CHARGE_PENDING:'Payment details unavailable. Retry Restore before paying again.',
   LOCKED:'No eligible payment was found.',

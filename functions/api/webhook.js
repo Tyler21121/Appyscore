@@ -56,7 +56,7 @@ export async function onRequestPost({request,env}){
     if(sid&&pi)await db.batch([insert,db.prepare(
       'UPDATE orders SET intent_digest=COALESCE(intent_digest,?) WHERE session_digest=?').bind(pi,sid)]);
     else await insert.run();
-    if(sid)await notifyReceipt(env,event,obj,sid);
+    if(sid)await notifyReceipt(env,event,obj,sid,pi);
     return json({received:true});
   }catch{return json({error:'RETRY'},503)}
 }

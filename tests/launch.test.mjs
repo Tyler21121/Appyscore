@@ -24,11 +24,11 @@ test('feedback is limited to fixed labels',()=>{
 });
 test('receipt adapter is off by default and only accepts fictional paid sandbox recipients',async()=>{
   const DB=database(),sent=[];
-  await record(DB,'key');
+  await record(DB,'key','intent');
   const env={DB,CHECKOUT_MODE:'sandbox',RECEIPT_MAIL:{fetch:async(url,opts)=>{sent.push(opts);return {ok:true}}}};
   const event={type:'checkout.session.completed',livemode:false};
   const s={livemode:false,metadata:{product:'applyscore-v12'},status:'complete',payment_status:'paid',amount_total:999,currency:'usd',mode:'payment',customer_details:{email:'demo@example.com'}};
-  const send=extra=>notifyReceipt(env,event,{...s,...extra},'key');
+  const send=extra=>notifyReceipt(env,event,{...s,...extra},'key','intent');
   await send({});
   env.RECEIPT_DELIVERY='sandbox';
   for(const extra of [{payment_status:'unpaid'},{livemode:true},{amount_total:99},{customer_details:{email:'user@example.org'}}])await send(extra);
@@ -37,6 +37,9 @@ test('receipt adapter is off by default and only accepts fictional paid sandbox 
   assert.equal(sent.length,1);
   assert.equal(sent[0].headers['Idempotency-Key'],'key');
   assert.deepEqual(JSON.parse(sent[0].body),{to:'demo@example.com',message:receiptEmail()});
+  DB.sql.exec("INSERT INTO notices VALUES ('n','charge.refunded',1,null,'intent')");
+  await send({});
+  assert.equal(sent.length,1);
   assert.doesNotMatch(receiptEmail(),/cs_test_|secret|hash|@/);
 });
 test('checkout prunes old expired sessions but preserves ambiguous and protected records',async()=>{
@@ -61,14 +64,14 @@ test('editing a feedback draft replaces prior selections without nesting mail li
   controls['#rating'].value='Blocked';
   controls['#rating'].onchange();
   const url=new URL(controls['#draftMail'].href);
-  assert.deepEqual(url.searchParams.getAll('body'),['ApplyScore 1.9.1 sandbox · Refund review · Blocked']);
+  assert.deepEqual(url.searchParams.getAll('body'),['ApplyScore 2.0 sandbox · Refund review · Blocked']);
   assert.equal(url.searchParams.get('body'),controls['#feedbackText'].textContent);
 });
 test('feedback works without Object.hasOwn and rejects inherited properties',()=>{
   const original=Object.hasOwn;
   try{
     Object.hasOwn=undefined;
-    assert.equal(feedback('refund','Blocked'),'ApplyScore 1.9.1 sandbox · Refund review · Blocked');
+    assert.equal(feedback('refund','Blocked'),'ApplyScore 2.0 sandbox · Refund review · Blocked');
     assert.equal(feedback('constructor','Blocked'),'');
   }finally{Object.hasOwn=original}
 });

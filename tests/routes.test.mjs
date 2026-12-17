@@ -10,7 +10,7 @@ const hash='a'.repeat(64), binding=await digest(secret);
 const env={STRIPE_PRICE_ID:"price_Mock",SITE_ORIGIN:' '+origin+'/ ',STRIPE_SECRET_KEY:['sk','test','Dummy'].join('_')};
 const url='https://checkout.stripe.com/c/pay/'+id;
 const session={url,id,livemode:false,
-    payment_intent:{livemode:false,status:'succeeded',latest_charge:{amount:999,currency:'usd',
+    payment_intent:{id:"pi_Mock",livemode:false,status:'succeeded',latest_charge:{amount:999,currency:'usd',
       livemode:false,paid:true,refunded:false,amount_refunded:0,disputed:false}},
     line_items:{has_more:false,data:[{quantity:1,price:{id:'price_Mock',unit_amount:999,currency:'usd',type:'one_time'}}]},status:'complete',payment_status:'paid',
   amount_total:999,currency:'usd',mode:'payment',metadata:{report_hash:hash,binding,product:'applyscore-v11'}};
@@ -322,7 +322,7 @@ test('explicit sandbox still creates a mocked checkout',async()=>{
 test('support summary never echoes arbitrary text',async()=>{
   const {summary}=await import('../public/help.mjs');
   const date=new Date(0);
-  assert.equal(summary('private resume',date),'ApplyScore 1.9.1 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
+  assert.equal(summary('private resume',date),'ApplyScore 2.0 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
   assert.match(summary('restore',date),/Restoring a receipt/);
 });
 
@@ -386,4 +386,80 @@ test('checkout, verification and refund update one durable sandbox record',async
   assert.equal((await (await send(verify,{id,secret,hash},{DB})).json()).paid,false);
   assert.ok(row().blocked_at);
   assert.equal(DB.sql.prepare('SELECT count(*) n FROM orders').get().n,1);
+});
+
+test('reject inconsistent score even if the supplied digest matches',async()=>{
+  mock(purchase());
+  const changed={...report,score:100};
+  assert.equal((await send(download,{...body,report:changed,hash:await digest(changed)})).status,400);
+  assert.equal(calls.length,0);
+});
+test('duplicate terms cannot inflate PDF points',()=>{
+  const duplicate=structuredClone(report);
+  duplicate.entries[1].term=duplicate.entries[0].term;
+  assert.throws(()=>render(duplicate),/Invalid report/);
+});
+test('report gives specific questions in priority order and avoids unsupported claims',()=>{
+  const result=render(analyze('Windows','Windows networking; Preferred: SQL; Required: Python'));
+  const page=result.slice(result.indexOf('Turn keywords into evidence'));
+  assert.ok(page.indexOf('What did your script')>=0);
+  assert.ok(page.indexOf('What did your script')<page.indexOf('Which question'));
+  assert.ok(page.indexOf('Which question')<page.indexOf('What connection failed'));
+  assert.ok(page.includes('Diagnosed [Windows issue]'));
+  const full=render(analyze('Python','Python'));
+  assert.match(full,/Check the evidence behind your matches/);
+  assert.doesNotMatch(full,/Check missing required terms first/);
+  assert.doesNotMatch(render(analyze('nothing','Windows')),/Diagnosed \[Windows issue\]/);
+});
+test('missing payment intent identity never grants or generates a report',async()=>{
+  const paid=purchase();delete paid.payment_intent.id;mock(paid);
+  for(const handler of [verify,download])
+    assert.equal((await send(handler,body)).status,503);
+});
+for(const kind of ['charge.refunded','charge.dispute.created','charge.dispute.closed']){
+  test('signed '+kind+' holds verification and download despite a paid response',async()=>{
+    const DB=(await import('./d1.mjs')).database();
+    const {onRequestPost}=await import('../functions/api/webhook.js');
+    const {createHmac,randomBytes}=await import('node:crypto');
+    const key='whsec_'+randomBytes(24).toString('hex'),t=Math.floor(Date.now()/1000);
+    const raw=JSON.stringify({created:t,id:'evt_Notice',livemode:false,type:kind,
+      data:{object:{id:'ch_Mock',livemode:false,payment_intent:'pi_Mock'}}});
+    const sig=createHmac('sha256',key).update(t+'.'+raw).digest('hex');
+    const request=new Request(origin+'/api/webhook',{method:'POST',body:raw,
+      headers:{'Stripe-Signature':'t='+t+',v1='+sig}});
+    assert.equal((await onRequestPost({request,env:{DB,STRIPE_WEBHOOK_SECRET:key}})).status,200);
+    mock(purchase());
+    assert.deepEqual(await (await send(verify,body,{DB})).json(),{paid:false,reason:'REVIEW'});
+    assert.equal((await send(download,body,{DB})).status,403);
+    assert.equal(DB.sql.prepare('SELECT verified_at FROM orders').get().verified_at,null);
+  });
+}
+test('prior block persists across stale paid results',async()=>{
+  const DB=(await import('./d1.mjs')).database();
+  mock(purchase({amount_refunded:1}));
+  assert.equal((await (await send(verify,body,{DB})).json()).reason,'REFUND');
+  mock(purchase());
+  assert.equal((await send(download,body,{DB})).status,403);
+});
+test('payment intent changes require review but unrelated notices do not block',async()=>{
+  const DB=(await import('./d1.mjs')).database();
+  DB.sql.exec("INSERT INTO notices VALUES ('other','charge.refunded',1,null,'other')");
+  mock(purchase());
+  assert.equal((await send(download,body,{DB})).status,200);
+  const next=purchase();next.payment_intent.id='pi_Unrelated';mock(next);
+  assert.equal((await send(download,body,{DB})).status,403);
+});
+test('unavailable history lookup pauses protected operations without exposing the error',async()=>{
+  const DB=(await import('./d1.mjs')).database();
+  const prepare=DB.prepare.bind(DB);
+  DB.prepare=query=>{
+    if(query.includes('AS adverse'))throw Error('private database diagnostic');
+    return prepare(query);
+  };
+  mock(purchase());
+  for(const handler of [verify,download]){
+    const result=await send(handler,body,{DB,REQUIRE_DB:'true'});
+    assert.equal(result.status,503);
+    assert.deepEqual(await result.json(),{error:'STORE'});
+  }
 });

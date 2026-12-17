@@ -1,10 +1,10 @@
-# ApplyScore 1.9.1 | Sandbox launch checklist
+# ApplyScore 2.0 | Sandbox launch checklist
 
 **Decision — local candidate only.** Keep 1.8 publicly deployed while testing. No live keys, live sales, outbound email or automatic refunds. The webhook receives Stripe event notifications. Support staff must review the history manually.
 
 ## Start on Windows
 
-1. Extract ApplyScore-1.9.1.zip to a new folder. Keep the old version. Install Node.js 24 if needed. Double-click Test-Windows.bat. Expect 126 tests to pass. SQLite may print an experimental warning. No npm installation, credentials or hosted database are needed.
+1. Extract ApplyScore-2.0.zip to a new folder. Keep the old version. Install Node.js 24 if needed. Double-click Test-Windows.bat. Expect 136 tests to pass. SQLite may print an experimental warning. No npm installation, credentials or hosted database are needed.
 2. Start-Windows.bat with Node.js 24 opens a local preview. Try example and Analyze resume should show 57%. Expand Recover on another device. Payment functions require a separate Pages preview. Use only fictional data.
 3. For Git users, README.md explains the alternative patch. Use the ZIP or the patch once. Do not push main to test. It automatically publishes changes.
 
@@ -22,7 +22,7 @@
 - On an approved preview, run the cancel, resume and purchase checks in README.md. Verify one session, a verified PDF and a matching payment_history entry. Repeated delivery of the same event should not add a second notice.
 - On the first private device, choose Recover on another device after unlocking. Enter a unique passphrase of at least 14 characters and export the receipt. Store file and passphrase separately. Use a second clean browser profile and paste the same fictional inputs. Analyze, enter the passphrase, then select the receipt file. Download the PDF. Do not start another checkout. Check an incorrect passphrase and different report remain locked. Lost files and passwords cannot be recovered by email.
 - Verify throttling with local tests. Shared limits per network address per calendar minute are 6 checkout, 36 verify and 12 report calls. Several users may share an address. This does not replace edge traffic filtering. Keep refund and dispute testing mocked. Do not modify Stripe records.
-- Run python tests/browser.py with Python Playwright and Chromium. The local build host lacks Chromium. Windows, actual mobile browsers, remote D1 and hosted webhook delivery have not been tested for 1.9.1.
+- Run python tests/browser.py with Python Playwright and Chromium. The local build host lacks Chromium. Windows, actual mobile browsers, remote D1 and hosted webhook delivery have not been tested for 2.0.
 
 ## Read-only reconciliation
 
