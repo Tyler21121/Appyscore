@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+test('button through both Pages handlers with only Stripe mocked',async()=>{
+  const {onRequestPost:create}=await import('../functions/api/checkout.js');
+  const {onRequestPost:verify}=await import('../functions/api/verify.js');
+  const elements={};
+  const element=()=>({addEventListener(k,fn){this[k]=fn},replaceChildren(){}});
+  for(const [,id] of readFileSync('public/index.html','utf8').matchAll(/ id="([^"]+)"/g))
+    elements[id]=element();
+  globalThis.document={getElementById:id=>elements[id],createElement:element};
+  const origin='https://example.invalid',env={SITE_ORIGIN:origin,STRIPE_SECRET_KEY:['sk','test','Fake'].join('_')};
+  const saved=new Map();
+  Object.defineProperty(globalThis,'sessionStorage',{value:{
+    setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k),getItem:k=>saved.get(k)
+  }});
+  let redirect,session,count=0,missing=true;
+  globalThis.location={search:'',assign:url=>redirect=url};
+  globalThis.fetch=async (path,options)=>{
+    if(path.startsWith('/api/')){
+      if(missing)return new Response('missing',{status:404});
+      const request=new Request(origin+path,options);
+      request.headers.set('Origin',origin);
+      return (path==='/api/checkout'?create:verify)({request,env});
+    }
+    if(options.method==='POST'){
+      count++;
+      const form=options.body;
+      session={id:'cs_test_Demo',url:'https://checkout.stripe.com/mock',livemode:false,
+        status:'complete',payment_status:'unpaid',mode:'payment',amount_total:999,currency:'usd',
+        metadata:Object.fromEntries(['product','binding','report_hash'].map(k=>[k,form.get('metadata['+k+']')]))};
+    }
+    return Response.json(session);
+  };
+  await import('../public/app.mjs');
+  const {sample,scan,premium,restore,pdf,paymentStatus,resume,file,clear}=elements;
+  sample.onclick();scan.onclick();
+  await premium.onclick();
+  assert.match(paymentStatus.textContent,/404/);
+  missing=false;
+  await Promise.all([premium.onclick(),premium.onclick()]);
+  assert.equal(count,1);
+  assert.equal(redirect,session.url);
+  await restore.onclick();
+  assert.equal(pdf.hidden,true);
+  session.payment_status='paid';
+  await restore.onclick();
+  assert.equal(pdf.hidden,false);
+  const pending=restore.onclick();
+  resume.input();
+  await pending;
+  assert.equal(elements.results.hidden,true);
+  file.files=[{name:'example.txt',size:4,text:async()=>'test'}];
+  const read=file.onchange();
+  clear.onclick();
+  await read;
+  assert.equal(resume.value,'');
+});

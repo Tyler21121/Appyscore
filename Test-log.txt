@@ -1,0 +1,46 @@
+
+> test
+> node --test tests/*.test.mjs
+
+✔ exact match (2.676306ms)
+✔ no substring match (0.479588ms)
+✔ missing terms (0.65471ms)
+✔ empty job (0.135275ms)
+✔ phrase (0.173926ms)
+✔ case insensitive (0.187476ms)
+✔ required weighting (0.291193ms)
+✔ alias (0.2279ms)
+✔ phrase not split (0.221441ms)
+✔ experience mentions (0.291329ms)
+✔ valid payment (1.551112ms)
+✔ reject status (0.251232ms)
+✔ reject payment_status (0.186935ms)
+✔ reject mode (0.185169ms)
+✔ reject amount_total (0.183389ms)
+✔ reject currency (0.1271ms)
+✔ wrong report (0.191782ms)
+✔ wrong binding (0.217066ms)
+✔ checkout sends fixed price, metadata and normalized return URLs (28.473876ms)
+✔ missing origin (3.233287ms)
+✔ path (0.658617ms)
+✔ wrong origin (3.087127ms)
+✔ wrong content type (0.360154ms)
+✔ missing key (2.558251ms)
+✔ live key (0.294635ms)
+✔ reject malformed inputs before network (2.437302ms)
+✔ sanitize upstream failures (4.924764ms)
+✔ reject bad redirects and non-test sessions (4.023998ms)
+✔ verify binds session, test mode, product, payment and report (26.758715ms)
+✔ all local links and module files exist (0.663457ms)
+✔ missing Stripe session can be skipped during restore (0.46365ms)
+✔ verification outage must not be recorded as unpaid (0.708018ms)
+✔ button through both Pages handlers with only Stripe mocked (25.234128ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 269.769139
+PASS: mobile Chromium, 404, origin, repeat click, redirect, return, unpaid/paid restore, legacy recovery, quota, edit, cancel, TXT, clear
