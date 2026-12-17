@@ -322,7 +322,7 @@ test('explicit sandbox still creates a mocked checkout',async()=>{
 test('support summary never echoes arbitrary text',async()=>{
   const {summary}=await import('../public/help.mjs');
   const date=new Date(0);
-  assert.equal(summary('private resume',date),'ApplyScore 2.2 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
+  assert.equal(summary('private resume',date),'ApplyScore 2.3 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
   assert.match(summary('restore',date),/Restoring a receipt/);
 });
 
@@ -481,4 +481,15 @@ test('schema readiness check stops new Stripe sessions before migration',async()
   mock();
   assert.equal((await send(checkout,{hash,binding},{DB})).status,503);
   assert.equal(calls.length,0);
+});
+test('completed unpaid checkout distinguishes failure from processing only for bound receipts',async()=>{
+  for(const status of ['processing','requires_payment_method','canceled']){
+    const attempt={...session,metadata:{...session.metadata,product:'applyscore-v12',price_id:'price_Mock'},
+      payment_status:'unpaid',payment_intent:{livemode:false,status}};
+    mock(attempt);
+    assert.deepEqual(await (await send(verify,{id,hash,secret})).json(),
+      {paid:false,reason:status==='processing'?'PROCESSING':'FAILED'});
+    mock(attempt);
+    assert.deepEqual(await (await send(verify,{id,hash,secret:hash})).json(),{paid:false});
+  }
 });

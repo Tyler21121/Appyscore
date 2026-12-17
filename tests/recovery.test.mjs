@@ -17,6 +17,7 @@ globalThis.fetch=async (path,opts)=>{
   requests.push([path,body]);
   if(path==='/api/checkout')return Response.json({id:'cs_test_demo',url:'https://checkout.stripe.com/mock'});
   assert.equal(path,'/api/verify');
+  if(['FAILED','PROCESSING'].includes(mode))return Response.json({paid:false,reason:mode});
   if(mode==='open')return Response.json({paid:false,resume:'https://checkout.stripe.com/existing'});
   if(mode==='expired')return Response.json({paid:false,expired:true});
   if(mode==='outage')return Response.json({error:'TRANSPORT'},{status:502});
@@ -278,5 +279,37 @@ test('canceled and unpaid returns have a visible recovery path',async()=>{
     const el=await load('?payment='+(value==='cancel'?'cancel':'success'));
     assert.equal(el.confirmation.hidden,true);assert.equal(el.restore.hidden,false);
     assert.match(el.paymentStatus.textContent,/Restore/i);
+  }
+});
+test('encrypted backup for the earlier scoring engine still requires verification',async()=>{
+  const {seal}=await import('../public/transfer.mjs');
+  const {analyze}=await import('../public/legacy.mjs');
+  await begin();
+  const [receipt]=JSON.parse(session.getItem('applyscore-payment:'+requests[0][1].hash));
+  session.clear();device.clear();requests=[];
+  const el=await load();
+  el.sample.onclick();el.job.value="Requirements: MS 365 and Windows";el.scan.onclick();
+  const old=analyze(el.resume.value,el.job.value);
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(old)));
+  const hash=Buffer.from(bytes).toString('hex');
+  const modern=(await import("../public/engine.mjs")).analyze(el.resume.value,el.job.value);assert.notDeepEqual(old,modern);
+  const pass='fictional example passphrase';
+  const text=await seal({...receipt,hash},pass);
+  for(const state of ['refund','paid']){
+    mode=state;el.passphrase.value=pass;
+    el.importReceipt.files=[{size:text.length,text:async()=>text}];
+    await el.importReceipt.onchange();
+    assert.equal(el.pdf.hidden,state!=='paid');
+    assert.equal(requests.at(-1)[1].hash,hash);
+  }
+});
+test('pending and failed returns stay locked and do not create another checkout',async()=>{
+  for(const state of ['FAILED','PROCESSING']){
+    await begin();mode=state;
+    const el=await load('?payment=success');
+    await el.premium.onclick();
+    assert.match(el.paymentStatus.textContent,state==='FAILED'?/Payment failed/:/still unconfirmed/);
+    assert.equal(el.pdf.hidden,true);
+    assert.equal(requests.filter(([path])=>path==='/api/checkout').length,1);
   }
 });

@@ -64,14 +64,14 @@ test('editing a feedback draft replaces prior selections without nesting mail li
   controls['#rating'].value='Blocked';
   controls['#rating'].onchange();
   const url=new URL(controls['#draftMail'].href);
-  assert.deepEqual(url.searchParams.getAll('body'),['ApplyScore 2.2 sandbox · Refund review · Blocked']);
+  assert.deepEqual(url.searchParams.getAll('body'),['ApplyScore 2.3 sandbox · Refund review · Blocked']);
   assert.equal(url.searchParams.get('body'),controls['#feedbackText'].textContent);
 });
 test('feedback works without Object.hasOwn and rejects inherited properties',()=>{
   const original=Object.hasOwn;
   try{
     Object.hasOwn=undefined;
-    assert.equal(feedback('refund','Blocked'),'ApplyScore 2.2 sandbox · Refund review · Blocked');
+    assert.equal(feedback('refund','Blocked'),'ApplyScore 2.3 sandbox · Refund review · Blocked');
     assert.equal(feedback('constructor','Blocked'),'');
   }finally{Object.hasOwn=original}
 });

@@ -101,3 +101,40 @@ test('every local HTML link and anchor resolves',()=>{
     }
   }
 });
+test('Resend simulation sends only static content, retries missing acknowledgement, deduplicates',async t=>{
+  const {post,env,row,sent}=await harness(t);
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls.push({url,...opts});
+    return Response.json(calls.length===1?{}:{id:'mock'});
+  });
+  env.RECEIPT_DELIVERY='resend-test';
+  assert.equal(await post(),503);
+  assert.equal(calls.length,0);
+  env.RESEND_API_KEY='fake';
+  assert.equal(await post(),503);
+  assert.equal(await post(),200);
+  assert.equal(await post(),200);
+  assert.equal(calls.length,2);
+  assert.equal(sent.length,0);
+  assert.equal(row().state,'accepted');
+  const a=calls[0];
+  assert.equal(a.url,'https://api.resend.com/emails');
+  assert.equal(a.redirect,'error');
+  assert.equal(a.headers['Idempotency-Key'],calls[1].headers['Idempotency-Key']);
+  assert.equal(a.body,calls[1].body);
+  assert.doesNotMatch(a.body,/example.com|cs_test_|pi_Example|fake|report_hash/);
+  const msg=JSON.parse(a.body);
+  assert.deepEqual(msg.to,['delivered@resend.dev']);
+  for(const body of [msg.html,msg.text])assert.match(body,/No money was collected/);
+});
+test('Resend simulation suppresses customer addresses, failed events, live mode and tampering',async t=>{
+  const {post,env}=await harness(t);
+  const network=t.mock.method(globalThis,'fetch',async()=>Response.json({id:'mock'}));
+  env.RECEIPT_DELIVERY='resend-test';env.RESEND_API_KEY='fake';
+  await post(undefined,{customer_details:{email:'other@example.org'}});
+  await post('checkout.session.async_payment_failed');
+  await post(undefined,{},true);
+  env.CHECKOUT_MODE='live';await post();
+  assert.equal(network.mock.callCount(),0);
+});

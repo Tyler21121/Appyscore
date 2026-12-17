@@ -28,7 +28,7 @@ if(issue?.value){
     const [subject,steps]=choice;
     document.querySelector('#nextStep').textContent=steps;
     draftLink.href=recipient+'?subject='+encodeURIComponent('ApplyScore | '+subject)+
-      '&body='+encodeURIComponent('Please review this sandbox issue. '+subject+'. ApplyScore 2.2.');
+      '&body='+encodeURIComponent('Please review this sandbox issue. '+subject+'. ApplyScore 2.3.');
   }
   issue.onchange=help;
   help();

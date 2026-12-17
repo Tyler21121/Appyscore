@@ -27,6 +27,8 @@ $('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){sta
 async function digest(r){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(r))))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const notice=t=>$('paymentStatus').textContent=t;
 const errors={
+  FAILED:'Payment failed or was canceled. Your report remains locked. Open Help before trying another payment.',
+  PROCESSING:'Payment is still unconfirmed. Wait and choose Restore purchase. Do not pay again.',
   SIZE:'Report too large. Shorten the input.',
   REFUND:'This payment has a full or partial refund. New downloads are disabled. Open Help for a refund review.',
   REVIEW:'This payment needs review. Contact Help before paying again.',
@@ -391,13 +393,16 @@ $('importReceipt').onchange=async()=>{
       saved=await unseal(await file.text(),password);
       if(!validReceipt(saved))throw Error();
     }catch{notice('Check your encrypted receipt and passphrase.');return}
-    if(saved.hash!==await digest(current)){notice('Analyze the same original inputs before importing.');return}
+    let snapshot=current;
+    if(saved.hash!==await digest(current) && $('resume').value && $('job').value)
+      snapshot=legacy($('resume').value,$('job').value);
+    if(saved.hash!==await digest(snapshot)){notice('Analyze the same original inputs before importing.');return}
     if(current!==report)return;
     const result=await api('verify',saved);
     if(current!==report)return;
-    if(result.paid!==true){notice('Receipt not verified. Contact Help before paying again.');return}
+    if(result.paid!==true){notice(errors[result.reason]||'Receipt not verified. Contact Help before paying again.');return}
     sessionStorage.setItem(prefix+saved.hash,JSON.stringify([saved,...receipts(saved.hash).filter(s=>s.id!==saved.id)]));
-    grant=saved;show();
+    report=snapshot;grant=saved;show();
     notice('Payment verified. Premium PDF unlocked.');
   }catch{notice('Recovery unavailable. Keep your file and try again later.')}
   finally{lock(false)}

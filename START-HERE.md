@@ -1,14 +1,14 @@
-# ApplyScore 2.2 • local sandbox preview
+# ApplyScore 2.3 • local sandbox preview
 
-**Preview upgrade**  Read REVIEW-2.2.md before deployment. Existing 2.1 previews already have 003. Keep optional mail off unless the separate 004 migration and private sandbox adapter are ready. Never run operations/review-win.sql as a migration.
-This sandbox candidate builds on Phase 2.1. Read REVIEW-2.2.md for the changes and limits. Production remains unchanged. No keys are needed.
+**Preview upgrade**  Read REVIEW-2.3.md before deployment. Keep mail disabled until migration 004 and an isolated test adapter are approved. Never run operations/review-win.sql as a migration.
+This sandbox candidate builds on Phase 2.2. Read REVIEW-2.3.md for the changes and limits. Production remains unchanged. No keys are needed.
 
 ## Open it on Windows
 1. Extract the full ZIP to a new folder. Keep your existing version in place. If needed, install Node.js 24 from https://nodejs.org/.
-2. Open the extracted folder containing package.json. Double-click Test-Windows.bat. Expect 155 passes. A SQLite warning can appear.
+2. Open the extracted folder containing package.json. Double-click Test-Windows.bat. Expect 160 passes. A SQLite warning can appear.
 3. Double-click Start-Windows.bat. Keep the server window open. If needed open http://127.0.0.1:8000/ in your browser. Choose Try example and Analyze resume. Expect 57%. Close the server window to stop it.
 4. Open Help to review the feedback options. Open a draft only if desired. You decide whether to send it. Use fictional data throughout.
-5. Local checkout is intentionally paused. The payment tests use mocks. Never enter real payment details. The separate patch is for Git users who prefer to apply changes to 5c67be5. Do not apply the patch on top of the ZIP.
+5. Local checkout is intentionally paused. The payment tests use mocks. Never enter real payment details. The separate patch is for Git users who prefer to apply changes to 5cd2519. Do not apply the patch on top of the ZIP.
 
 To see the new sample, open a command prompt in this folder and run `node tests/sample.mjs sample.pdf`. Open sample.pdf and review page 3.
 
