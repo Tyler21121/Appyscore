@@ -36,6 +36,7 @@ async function begin(opt=false){
   session.clear();device.clear();requests=[];mode='paid';
   const el=await load();
   el.sample.onclick();el.scan.onclick();el.remember.checked=opt;
+  if(opt)el.vaultPass.value='my fictional password';
   await el.premium.onclick();
   assert.equal(requests[0][0],'/api/checkout');
   assert.deepEqual(Object.keys(requests[0][1]).sort(),['binding','hash']);
@@ -65,7 +66,7 @@ test('opt-in recovery after tab closure requires matching analysis',async()=>{
   const el=await load();
   el.resume.value='SQL';el.job.value='SQL';el.scan.onclick();await el.restore.onclick();
   assert.equal(el.pdf.hidden,true);
-  el.sample.onclick();el.scan.onclick();await el.restore.onclick();
+  el.sample.onclick();el.scan.onclick();el.vaultPass.value='my fictional password';await el.restore.onclick();
   assert.equal(el.pdf.hidden,false);
   el.forget.onclick();
   assert.equal(el.pdf.hidden,true);
@@ -142,7 +143,7 @@ test('expired attempts do not accumulate in remembered or tab receipts',async()=
   await begin(true);
   mode='expired';
   const el=await load('?payment=cancel');
-  el.remember.checked=true;
+  el.remember.checked=true;el.vaultPass.value='my fictional password';
   await el.premium.onclick();
   const key='applyscore-payment:'+requests[0][1].hash;
   assert.equal(JSON.parse(session.getItem(key)).length,1);
@@ -190,7 +191,7 @@ test('lock removes only the unlocked receipt and requires recovery',async()=>{
   await begin(true);
   const el=await load('?payment=success');
   session.setItem('other','keep');
-  el.lockReceipt.onclick();
+  await el.lockReceipt.onclick();
   assert.equal(el.pdf.hidden,true);
   assert.equal(el.emailCopy.hidden,true);
   assert.equal(device.length,0);
@@ -205,4 +206,47 @@ test('refunded purchase cannot generate a new receipt email',async()=>{
   await el.emailCopy.onclick();
   assert.equal(el.pdf.hidden,true);
   assert.match(el.paymentStatus.textContent,/refund/);
+});
+
+test('sample, repeated analysis and clear work without replaceChildren',async()=>{
+  session.clear();device.clear();
+  const el=await load();
+  for(const id of ['matched','missing','tips','bands']){
+    el[id].replaceChildren=undefined;
+    el[id].appendChild=()=>{};
+  }
+  for(let i=0;i<2;i++){
+    el.sample.onclick();el.scan.onclick();
+    assert.equal(el.score.textContent,'57%');
+    el.clear.onclick();
+    assert.equal(el.score.textContent,'');
+    assert.equal(el.results.hidden,true);
+  }
+});
+
+test('encrypted browser recovery fails closed before a duplicate checkout',async()=>{
+  await begin(true);
+  const [tab]=JSON.parse(session.getItem('applyscore-payment:'+requests[0][1].hash));
+  const data=device.getItem('applyscore:receipts');
+  for(const value of [tab.id,tab.secret,'my fictional password'])assert.ok(!data.includes(value));
+  session.clear();
+  const el=await load();
+  el.sample.onclick();el.scan.onclick();
+  el.vaultPass.value='wrong fictional password';
+  await el.premium.onclick();
+  assert.equal(requests.length,1);
+  assert.equal(el.vaultPass.value,'');
+  assert.match(el.paymentStatus.textContent,/passphrase/);
+});
+test('legacy receipt can migrate after verification',async()=>{
+  await begin();
+  const [tab]=JSON.parse(session.getItem('applyscore-payment:'+requests[0][1].hash));
+  device.setItem('applyscore:receipts',JSON.stringify([{...tab,expires:Date.now()+600000}]));
+  session.clear();
+  const el=await load();
+  el.sample.onclick();el.scan.onclick();el.remember.checked=true;
+  el.vaultPass.value='my fictional password';
+  await el.restore.onclick();
+  assert.equal(el.pdf.hidden,false);
+  assert.ok(!device.getItem('applyscore:receipts').includes(tab.secret));
 });

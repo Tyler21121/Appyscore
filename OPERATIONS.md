@@ -1,8 +1,8 @@
-# ApplyScore 1.9 | Sandbox operations
+# ApplyScore 1.9.1 | Sandbox operations
 
 ## Before a preview
 
-- Confirm the Git base is 984db39098b6dbd696774f4fe333849ce23b9df8. Keep it as the rollback point. Do not put this ZIP in a nested folder. Use a dedicated preview origin and sandbox variables as documented in README.md.
+- Confirm the Git base is f97b8852cacbfe04d829215f949397c94759241c. Keep it as the rollback point. Do not put this ZIP in a nested folder. Use a dedicated preview origin and sandbox variables as documented in README.md.
 - Run npm test. The new tests cover weighted points, template drafting, missing facts, protected report content and clearing writing inputs. The browser smoke test requires a trusted, installed browser. Verify 320, 375, 768 and 1280 pixel widths, keyboard navigation, focus visibility, screen reader feedback, file import, text download, cancel, automatic restore and PDF export before public rollout.
 - Verify downloaded text opens as UTF-8. Try a fictional example. Confirm edits reset stale analysis and do not enter checkout or receipt data. Never use customer resumes in a bug report.
 
@@ -22,7 +22,7 @@ Keep live payments off. Before a commercial launch assign a support owner, verif
 
 If the preview fails, leave production at 1.8. If an approved deployment later fails, restore the known-good 1.8 Pages build and reconcile Git main before another automatic deployment. Check that the footer, sandbox badge, verification and PDF download agree with the active release. Do not delete purchase data or rotate keys as a routine rollback step.
 
-## Phase 1.9 payment safeguards
+## Phase 1.9.1 payment safeguards
 
 - A repeated Unlock checks available receipts before opening Stripe. A paid receipt unlocks the report. A single matching open checkout may be resumed. Verified expired attempts allow a fresh checkout. A missing session, refund, dispute, ambiguous result or provider outage requires recovery or review. Keep the original tab and do not advise a second purchase.
 - When a creation response is lost, an identical retry in this tab reuses a random binding for up to one hour. The Stripe POST uses a deterministic key derived from its parameters. A distinct browser or tab without the original state may create a separate session. Clearing storage, waiting too long or changing the report or checkout configuration can also bypass retry protection. D1 records payment observations when configured. They do not deduplicate separate purchases.
@@ -35,3 +35,11 @@ Use the verified support channel once mailbox ownership and delivery have been c
 Suggested reply for a missing sandbox PDF
 
 > Please keep the original tab open. Choose Restore purchase. If you see a request limit, wait one minute before trying again. If the problem continues, send the summary from Help. Please leave out documents, payment information and checkout links.
+
+## Monthly sandbox review
+
+Run operations/retention-review.sql in the isolated sandbox console only. It returns counts. Record the review date and counts. Investigate unresolved orders and unmatched notices after 90 days without activity. Review verified history for ongoing recovery and support needs at that point. Retain blocked, disputed and refunded records for reconciliation. Require a separate decision before any deletion beyond the existing expired-unpaid cleanup. Test restoring a protected database backup in isolation before any approved change. The regression suite checks synthetic row restoration only. No scheduled job is installed.
+
+## Parser updates
+
+Use the matching PDF.js main and worker builds together. Review the upstream release, license and checksums, update both SHA-256 pins in public/read.mjs and rerun tests and browser imports before release. Update the DOCX pin whenever public/docx.mjs changes. Keep the reader sandbox and network restrictions in place.

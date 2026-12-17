@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {readFileSync,readdirSync} from 'node:fs';
 import {onRequestGet} from './functions/reader.js';
 const files=new Set(readdirSync('public').filter(p=>/\.(html|css|mjs|txt)$/.test(p)));
+for(const path of ['pdf.min.mjs','pdf.worker.min.mjs','pdf-license.txt'])files.add('vendor/'+path);
 const headers=Object.fromEntries(readFileSync('public/_headers','utf8').trim().split('\n').slice(1).map(line=>{
   const i=line.indexOf(':');return [line.slice(0,i).trim(),line.slice(i+1).trim()];
 }));

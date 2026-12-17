@@ -7,15 +7,20 @@ import {analyze as legacy} from './legacy.mjs';
 import {analyze} from './engine.mjs';
 const $=id=>document.getElementById(id);let report=null;let grant=null;const status=t=>$('status').textContent=t;
 let revision=0;
-function reset(){stopReader();$('passphrase').value=$('importReceipt').value='';clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
+function reset(){stopReader();$('vaultPass').value=$('passphrase').value=$('importReceipt').value='';clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
 for(const id of ['resume','job'])$(id).addEventListener('input',reset);
 $('clear').onclick=()=>{$('resume').value=$('job').value=$('file').value='';$('remember').checked=false;reset();status('Cleared. Saved receipts remain until you choose Forget saved receipts.');};
 $('sample').onclick=()=>{$('resume').value='IT support specialist with Windows, networking, troubleshooting and customer service experience.';$('job').value='Seeking IT support specialist with Windows, networking, troubleshooting, Active Directory, Microsoft 365 and cybersecurity experience.';reset();};
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else text=await readDocument(f,ext);if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document. For scanned PDFs use OCR, or paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
-function tags(id,items){$(id).replaceChildren(...items.map(t=>{const el=document.createElement('span');el.textContent=t;return el;}));}
+function replaceContent(target,...children){
+  if(typeof target.replaceChildren==='function')return target.replaceChildren(...children);
+  target.textContent='';
+  for(const child of children)target.appendChild(child);
+}
+function tags(id,items){replaceContent($(id),...items.map(t=>{const el=document.createElement('span');el.textContent=t;return el;}));}
 function show(){
   $('emailCopy').hidden=$('lockReceipt').hidden=!grant;
-$('exportReceipt').hidden=!grant;refreshTools(); $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);$('tips').replaceChildren(...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
+$('exportReceipt').hidden=!grant;refreshTools(); $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);replaceContent($('tips'),...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
 $('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){status('Enter both fields.');return;}if(report&&!$('results').hidden){$('results').scrollIntoView?.({block:'start'});return;}reset();report=analyze($('resume').value,$('job').value);if(report.score===null){status('No usable terms.');return;}show();status('Analysis complete.');$('results').scrollIntoView?.({block:'start'});};
 async function digest(r){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(r))))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const notice=t=>$('paymentStatus').textContent=t;
@@ -93,17 +98,35 @@ function parse(store,key,fallback){
 function remembered(){
   try{
     const list=parse(localStorage,deviceKey,[]);
-    const active=list.filter(s=>validReceipt(s)&&Number.isSafeInteger(s.expires)&&s.expires>Date.now()&&s.expires<=Date.now()+lifetime);
+    const active=list.filter(s=>(validReceipt(s)||sealed(s))&&Number.isSafeInteger(s.expires)&&s.expires>Date.now()&&s.expires<=Date.now()+lifetime);
     if(active.length!==list.length){
       try{localStorage.setItem(deviceKey,JSON.stringify(active))}catch{}
     }
     return active;
   }catch{return []}
 }
-function remember({id,secret,hash}){
-  const receipt={id,secret,hash};
-  const active=remembered().filter(s=>s.id!==receipt.id);
-  localStorage.setItem(deviceKey,JSON.stringify([{...receipt,expires:Date.now()+lifetime},...active]));
+function sealed(s){
+  return s && /^[a-f0-9]{64}$/.test(s.tag)&&/^[a-f0-9]{64}$/.test(s.hash)&&typeof s.box==='string';
+}
+async function remember(receipt,password){
+  const tag=await digest(receipt.id),box=await seal(receipt,password);
+  const active=remembered().filter(s=>s.id!==receipt.id&&s.tag!==tag);
+  localStorage.setItem(deviceKey,JSON.stringify([{hash:receipt.hash,tag,box,expires:Date.now()+lifetime},...active]));
+}
+async function *recover(hash,password){
+  const available=receipts(hash);
+  yield* available;
+  const seen=new Set(await Promise.all(available.map(r=>digest(r.id))));
+  for(const entry of remembered()){
+    if(!sealed(entry)||entry.hash!==hash||seen.has(entry.tag))continue;
+    let receipt;
+    try{
+      receipt=await unseal(entry.box,password);
+      if(!validReceipt(receipt)||receipt.hash!==hash||await digest(receipt.id)!==entry.tag)throw Error();
+    }catch{throw Error('Enter the correct browser passphrase and select Restore purchase before paying again.')}
+    seen.add(entry.tag);
+    yield receipt;
+  }
 }
 function receipts(hash){
   const old=parse(sessionStorage,'applyscore-payment',null);
@@ -115,13 +138,13 @@ function receipts(hash){
 let busy=false;
 function lock(yes){
   busy=yes;
-  for(const id of ['emailCopy','lockReceipt','passphrase','exportReceipt','importReceipt','premium','restore','pdf','forget','scan','sample','file','clear','resume','job','remember'])
+  for(const id of ['emailCopy','lockReceipt','vaultPass','passphrase','exportReceipt','importReceipt','premium','restore','pdf','forget','scan','sample','file','clear','resume','job','remember'])
     $(id).disabled=yes;
 }
-function saveChoice(saved){
+async function saveChoice(saved,password){
   if(!$('remember').checked)return '';
-  try{remember(saved);return ' Receipt saved for 30 days.'}
-  catch{return ' Browser storage unavailable. Keep this tab open.'}
+  try{await remember(saved,password);return ' Encrypted receipt saved for 30 days.'}
+  catch{return ' Unable to save. Keep this tab open and export a receipt.'}
 }
 async function payment(restore,automatic=false){
   if(!report||busy)return;
@@ -131,6 +154,9 @@ async function payment(restore,automatic=false){
   lock(true);
   notice(restore?'Checking payment…':'Opening Stripe test checkout…');
   try{
+    const password=$('vaultPass').value||'';
+    $('vaultPass').value='';
+    if($('remember').checked&&password.trim().length<14)throw Error('Choose a browser passphrase of at least 14 characters or uncheck Remember.');
     if(!globalThis.crypto?.subtle)throw Error('Open the secure HTTPS site.');
     const hash=await digest(current);
     if(current!==report)return;
@@ -145,7 +171,7 @@ async function payment(restore,automatic=false){
       }
       let found=0,missing=0,expired=0,reason='',resume=null;
       for(const [snapshot,key] of candidates){
-        for(const saved of receipts(key)){
+        for await(const saved of recover(key,password)){
           if(current!==report)return;
           found++;
           const result=await api('verify',{id:saved.id,hash:key,secret:saved.secret});
@@ -161,7 +187,7 @@ async function payment(restore,automatic=false){
           if(result.paid===true){
             report=snapshot;grant=saved;
             show();
-            notice('Payment verified. Premium PDF unlocked.'+saveChoice(saved));
+            notice('Payment verified. Premium PDF unlocked.'+await saveChoice(saved,password));
             status(automatic?'Your paid report was restored automatically.':'Your report is ready.');
             return;
           }
@@ -170,7 +196,7 @@ async function payment(restore,automatic=false){
       if(reason)throw Error(errors[reason]||errors.LOCKED);
       if(!restore && resume && found===expired+1){
         sessionStorage.setItem(pendingKey,JSON.stringify({report:current,hash,created:Date.now()}));
-        if($('remember').checked)remember(resume.saved);
+        if($('remember').checked)await remember(resume.saved,password);
         location.assign(resume.url);
         return;
       }
@@ -195,13 +221,13 @@ async function payment(restore,automatic=false){
     sessionStorage.removeItem(retryPrefix+hash);
     if(expiredIds.size){
       try{
+        const tags=new Set(await Promise.all([...expiredIds].map(digest)));
         const active=remembered();
-        if(active.some(s=>expiredIds.has(s.id)))
-          localStorage.setItem(deviceKey,JSON.stringify(active.filter(s=>!expiredIds.has(s.id))));
+          localStorage.setItem(deviceKey,JSON.stringify(active.filter(s=>!expiredIds.has(s.id)&&!tags.has(s.tag))));
       }catch{}
     }
     if($('remember').checked){
-      try{remember(saved)}catch{throw Error('Storage unavailable. Uncheck Remember to use this tab only.')}
+      try{await remember(saved,password)}catch{throw Error('Storage unavailable. Uncheck Remember to use this tab only.')}
     }
     location.assign(url);
   }catch(e){
@@ -222,7 +248,7 @@ $('forget').onclick=()=>{
       if(key.startsWith(retryPrefix)||key.startsWith(prefix)||key==='applyscore-payment'||key===pendingKey)sessionStorage.removeItem(key);
     }
   }catch{failed=true}
-  $('passphrase').value=$('importReceipt').value='';
+  $('vaultPass').value=$('passphrase').value=$('importReceipt').value='';
   grant=null;if(report)show();$('remember').checked=false;
   const message=failed?'Storage could not be fully cleared. Clear site data in your browser.':'Receipts removed. Close other ApplyScore tabs too.';
   status(message);notice(message);
@@ -239,7 +265,7 @@ $('pdf').onclick=async()=>{
     const link=document.createElement('a');
     link.href=URL.createObjectURL(blob);link.download='ApplyScore-professional.pdf';
     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-    notice('Your PDF download has started.'+saveChoice(grant));
+    notice('Your PDF download has started.');
   }catch(e){
     if(current===report){grant=null;show();notice(e.message+' Select Restore to check again.')}
   }finally{lock(false)}
@@ -247,7 +273,7 @@ $('pdf').onclick=async()=>{
 async function onReturn(){
   try{pruneTemporary(sessionStorage)}catch{} // Storage can be disabled.
 
-  remembered();
+  if(remembered().some(validReceipt))$('legacyWarning').hidden=false;
   const outcome=new URLSearchParams(location.search).get('payment');
   if(!['cancel','success'].includes(outcome))return;
   const ticket=revision;
@@ -271,7 +297,7 @@ function refreshTools(){
   const rows=breakdown(report.entries);
   const sum=field=>rows.reduce((acc,row)=>acc+row[field],0);
   $('formula').textContent=sum('points')+' of '+sum('possible')+' weighted points. Required terms are worth two points each. All others are worth one.';
-  $('bands').replaceChildren(...rows.map(row=>{
+  replaceContent($('bands'),...rows.map(row=>{
     const el=document.createElement('div');
     const title=row.kind==='unspecified'?'Other terms':row.kind==='preferred'?'Preferred':'Required';
     el.textContent=title+' · '+(row.total?row.matched+'/'+row.total+' matched ('+row.percent+'%)':'None detected');
@@ -290,7 +316,7 @@ function clearTools(){
   displayed=null;
   for(const id of ['bullet','draft','evidence','person','role','company','interest'])$(id).value='';
   for(const id of ['rewrite','letterStatus','priority','formula','summary','score'])$(id).textContent='';
-  for(const id of ['matched','missing','tips','bands'])$(id).replaceChildren();
+  for(const id of ['matched','missing','tips','bands'])replaceContent($(id));
 }
 $('improve').onclick=()=>{
   if(report)$('rewrite').textContent=improve($('bullet').value,report.entries)||'Paste a bullet to begin.';
@@ -359,7 +385,7 @@ $('importReceipt').onchange=async()=>{
     if(result.paid!==true){notice('Receipt not verified. Contact Help before paying again.');return}
     sessionStorage.setItem(prefix+saved.hash,JSON.stringify([saved,...receipts(saved.hash).filter(s=>s.id!==saved.id)]));
     grant=saved;show();
-    notice('Payment verified. Premium PDF unlocked.'+saveChoice(saved));
+    notice('Payment verified. Premium PDF unlocked.');
   }catch{notice('Recovery unavailable. Keep your file and try again later.')}
   finally{lock(false)}
 };
@@ -384,9 +410,13 @@ $('emailCopy').onclick=async()=>{
   finally{lock(false)}
 };
 
-$('lockReceipt').onclick=()=>{
+$('lockReceipt').onclick=async()=>{
   if(!grant||busy||!confirm('Keep an encrypted backup before continuing. Remove this saved receipt from this tab and browser? You may lose access.'))return;
   const {id,hash}=grant;
+  lock(true);
+  const tag=await digest(id);
+  lock(false);
+  $('vaultPass').value='';
   grant=null;
   $('remember').checked=false;
   $('passphrase').value='';
@@ -397,7 +427,7 @@ $('lockReceipt').onclick=()=>{
       const store=globalThis[kind];
       const key=kind==='sessionStorage'?prefix+hash:deviceKey;
       const list=JSON.parse(store.getItem(key)||'[]');
-      const rest=list.filter(x=>x.id!==id);
+      const rest=list.filter(x=>x.id!==id&&x.tag!==tag);
       if(rest.length)store.setItem(key,JSON.stringify(rest));
       else store.removeItem(key);
       if(kind==='sessionStorage'){

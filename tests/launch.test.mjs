@@ -7,7 +7,7 @@ import {notifyReceipt} from '../lib/mail.js';
 import {database} from './d1.mjs';
 import {sharedLimit,record} from '../lib/store.js';
 
-test('external scripts confined to opaque reader with fresh nonce',async()=>{
+test('local scripts confined to opaque reader with fresh nonce',async()=>{
   const response=onRequestGet(),policy=response.headers.get('Content-Security-Policy');
   assert.match(policy,/sandbox allow-scripts;/);
   assert.doesNotMatch(policy,/allow-same-origin/);
@@ -61,6 +61,14 @@ test('editing a feedback draft replaces prior selections without nesting mail li
   controls['#rating'].value='Blocked';
   controls['#rating'].onchange();
   const url=new URL(controls['#draftMail'].href);
-  assert.deepEqual(url.searchParams.getAll('body'),['ApplyScore 1.9 sandbox · Refund review · Blocked']);
+  assert.deepEqual(url.searchParams.getAll('body'),['ApplyScore 1.9.1 sandbox · Refund review · Blocked']);
   assert.equal(url.searchParams.get('body'),controls['#feedbackText'].textContent);
+});
+test('feedback works without Object.hasOwn and rejects inherited properties',()=>{
+  const original=Object.hasOwn;
+  try{
+    Object.hasOwn=undefined;
+    assert.equal(feedback('refund','Blocked'),'ApplyScore 1.9.1 sandbox · Refund review · Blocked');
+    assert.equal(feedback('constructor','Blocked'),'');
+  }finally{Object.hasOwn=original}
 });

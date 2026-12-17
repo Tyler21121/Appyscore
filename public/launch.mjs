@@ -1,7 +1,7 @@
 const topics={analysis:'Keyword analysis',writing:'Writing tools',upload:'File import',payment:'Checkout',refund:'Refund review',cancel:'Canceled checkout'};
 export function feedback(topic,rating){
-  if(!Object.hasOwn(topics,topic)||!['Helpful','Needs work','Blocked'].includes(rating))return '';
-  return ['ApplyScore 1.9 sandbox',topics[topic],rating].join(' · ');
+  if(!Object.prototype.hasOwnProperty.call(topics,topic)||!['Helpful','Needs work','Blocked'].includes(rating))return '';
+  return ['ApplyScore 1.9.1 sandbox',topics[topic],rating].join(' · ');
 }
 export function receiptEmail(){
   return ['Subject: ApplyScore sandbox receipt','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','',
