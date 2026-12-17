@@ -17,7 +17,7 @@ try{
      new Script(script);
    }
    if(!path){
-     assert.match(body,/Phase 2.0/);
+     assert.match(body,/Phase 2.1/);
      const ids=Array.from(body.matchAll(/ id="([^"]+)"/g),m=>m[1]);
      assert.equal(ids.length,new Set(ids).size);
    }

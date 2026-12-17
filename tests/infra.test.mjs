@@ -80,3 +80,57 @@ test('oversized webhook body and missing signature fail before storage',async()=
   assert.equal((await post(db,{...event(),padding:'x'.repeat(262145)})).status,413);
   assert.equal(db.sql.prepare('SELECT count(*) n FROM notices').get().n,0);
 });
+
+import {paymentHold} from '../lib/store.js';
+import {readFileSync} from 'node:fs';
+const approve=readFileSync('operations/review-win.sql','utf8');
+async function fixture(){
+  const db=database(),pi=await hash(intent),sid=await hash(session);
+  await record(db,sid,pi,'paid');
+  const add=async(code,status)=>{
+    const e=event('charge.dispute.'+(status==='open'?'created':'closed'),'evt_'+code+status);
+    e.data.object.id='dp_'+code;e.data.object.status=status;
+    e.created=now()-(status==='open'?60:10);
+    assert.equal((await post(db,e)).status,200);
+    return await hash(e.id);
+  };
+  return {db,add,hold:()=>paymentHold(db,sid,pi),review:k=>db.sql.prepare(approve).run(k).changes,
+    state:()=>db.sql.prepare('SELECT state FROM dispute_queue').get()?.state};
+}
+test('signed win delivered first requires matching open and operator approval',async()=>{
+  const {db,add,hold,review,state}=await fixture();
+  const key=await add('A','won');
+  assert.equal(review(key),0);assert.equal(await hold(),true);
+  await add('A','open');await add('A','won');
+  assert.equal(state(),'review win');assert.equal(await hold(),true);
+  assert.equal(review(key),1);assert.equal(review(key),0);
+  assert.equal(await hold(),false);
+  assert.doesNotMatch(JSON.stringify(db.sql.prepare('SELECT * FROM dispute_events').all()),/dp_A|evt_A/);
+  await add('A','lost');assert.equal(await hold(),true);
+});
+test('independent disputes must each be resolved and refund still overrides',async()=>{
+  const {db,add,hold,review}=await fixture();
+  for(const name of ['A','B']){await add(name,'open');await add(name,'won')}
+  review(await hash('evt_Awon'));assert.equal(await hold(),true);
+  review(await hash('evt_Bwon'));assert.equal(await hold(),false);
+  await post(db,event('charge.refunded','evt_Back'));assert.equal(await hold(),true);
+});
+test('unknown and lost outcomes stay locked',async()=>{
+  for(const outcome of ['lost','unrecognized']){
+    const {add,hold,review}=await fixture();
+    await add('A','open');assert.equal(review(await add('A',outcome)),0);
+    assert.equal(await hold(),true);
+  }
+});
+test('legacy events remain on hold after additive migration and reapplication',async()=>{
+  const {db,hold}=await fixture();
+  db.sql.prepare("INSERT INTO notices VALUES ('old','charge.dispute.closed',1,null,?)").run(await hash(intent));
+  db.sql.exec(readFileSync('migrations/003-dispute-review.sql','utf8'));
+  assert.equal(await hold(),true);
+  assert.equal(db.sql.prepare(readFileSync('operations/dispute-counts.sql','utf8')).get().state,'unknown');
+});
+test('operator review cannot clear earlier blocks',async()=>{
+  const {db,add,hold,review}=await fixture();
+  await record(db,await hash(session),await hash(intent),'blocked');
+  await add('A','open');assert.equal(review(await add('A','won')),0);assert.equal(await hold(),true);
+});

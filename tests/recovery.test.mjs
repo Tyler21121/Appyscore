@@ -250,3 +250,14 @@ test('legacy receipt can migrate after verification',async()=>{
   assert.equal(el.pdf.hidden,false);
   assert.ok(!device.getItem('applyscore:receipts').includes(tab.secret));
 });
+test('locked sibling receipt does not hide a valid paid backup',async()=>{
+  await begin(true);session.clear();
+  const key='applyscore:receipts', [good]=JSON.parse(device.getItem(key));
+  device.setItem(key,JSON.stringify([{...good,tag:'a'.repeat(64),box:'invalid'},good]));
+  const el=await load();
+  el.sample.onclick();el.scan.onclick();el.vaultPass.value='my fictional password';
+  await el.restore.onclick();
+  assert.equal(el.pdf.hidden,false);
+  assert.equal(el.vaultPass.value,'');
+  assert.deepEqual(requests.map(x=>x[0]),['/api/checkout','/api/verify']);
+});

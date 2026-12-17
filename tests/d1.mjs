@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 export function database(path=':memory:'){
   const sql=new DatabaseSync(path);
   sql.exec(readFileSync('migrations/001-sandbox.sql','utf8'));
+  sql.exec(readFileSync('migrations/003-dispute-review.sql','utf8'));
   return {
     sql,
     prepare(query){

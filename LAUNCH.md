@@ -1,17 +1,19 @@
-# ApplyScore 2.0 | Sandbox launch checklist
+# ApplyScore 2.1 | Sandbox launch checklist
+
+**Preview upgrade**  Read REVIEW-2.1.md before deployment. Back up the sandbox and apply migration 003 before the code update. Never run operations/review-win.sql as a migration.
 
 **Decision — local candidate only.** Keep 1.8 publicly deployed while testing. No live keys, live sales, outbound email or automatic refunds. The webhook receives Stripe event notifications. Support staff must review the history manually.
 
 ## Start on Windows
 
-1. Extract ApplyScore-2.0.zip to a new folder. Keep the old version. Install Node.js 24 if needed. Double-click Test-Windows.bat. Expect 136 tests to pass. SQLite may print an experimental warning. No npm installation, credentials or hosted database are needed.
+1. Extract ApplyScore-2.1.zip to a new folder. Keep the old version. Install Node.js 24 if needed. Double-click Test-Windows.bat. Expect 145 tests to pass. SQLite may print an experimental warning. No npm installation, credentials or hosted database are needed.
 2. Start-Windows.bat with Node.js 24 opens a local preview. Try example and Analyze resume should show 57%. Expand Recover on another device. Payment functions require a separate Pages preview. Use only fictional data.
 3. For Git users, README.md explains the alternative patch. Use the ZIP or the patch once. Do not push main to test. It automatically publishes changes.
 
 ## Isolated preview setup after separate approval
 
 1. Use a dedicated test site and Stripe sandbox for ApplyScore. Confirm the test origin, price and encrypted test secret in README.md. Never copy secrets into chat, the repository, screenshots, logs or support requests.
-2. Create a new empty Cloudflare D1 database for the preview. Open its SQL console and run the statements in migrations/001-sandbox.sql in order. Check that orders, limits, notices and the payment_history view exist. Avoid running against any existing customer database.
+2. Create a new empty Cloudflare D1 database for the preview. Open its SQL console and run the statements in migrations/001-sandbox.sql, migrations/002-retention.sql and migrations/003-dispute-review.sql in that order. Check that orders, limits, notices and the payment_history view exist. Avoid running against any existing customer database.
 3. Bind that database to the preview Pages Functions using the exact name DB. Set REQUIRE_DB to true. With no binding and no flag the previous worker-only limits remain, payment history is disabled and the webhook returns 503. With the flag set, missing storage blocks payment routes. A configured database failure stops the affected operation. A Stripe session may already exist if a later write fails. Retry in the same tab.
 4. After Stripe configuration approval, create a sandbox Webhook destination for the dedicated preview HTTPS origin followed by /api/webhook. Use snapshot events for checkout.session.completed, checkout.session.expired, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, charge.refunded, charge.dispute.created and charge.dispute.closed. Keep the sandbox dedicated because charge notices may include hashed identifiers from unrelated activity on a shared account.
 5. Save the signing secret only as encrypted STRIPE_WEBHOOK_SECRET in that preview. Keep CHECKOUT_MODE paused during setup. Publish only the approved preview. Confirm the endpoint is reachable by Stripe. Switch to sandbox only for approved testing. This flag controls new Checkout Sessions. Existing open sessions can finish.
@@ -22,7 +24,7 @@
 - On an approved preview, run the cancel, resume and purchase checks in README.md. Verify one session, a verified PDF and a matching payment_history entry. Repeated delivery of the same event should not add a second notice.
 - On the first private device, choose Recover on another device after unlocking. Enter a unique passphrase of at least 14 characters and export the receipt. Store file and passphrase separately. Use a second clean browser profile and paste the same fictional inputs. Analyze, enter the passphrase, then select the receipt file. Download the PDF. Do not start another checkout. Check an incorrect passphrase and different report remain locked. Lost files and passwords cannot be recovered by email.
 - Verify throttling with local tests. Shared limits per network address per calendar minute are 6 checkout, 36 verify and 12 report calls. Several users may share an address. This does not replace edge traffic filtering. Keep refund and dispute testing mocked. Do not modify Stripe records.
-- Run python tests/browser.py with Python Playwright and Chromium. The local build host lacks Chromium. Windows, actual mobile browsers, remote D1 and hosted webhook delivery have not been tested for 2.0.
+- Run python tests/browser.py with Python Playwright and Chromium. The local build host lacks Chromium. Windows, actual mobile browsers, remote D1 and hosted webhook delivery have not been tested for 2.1.
 
 ## Read-only reconciliation
 

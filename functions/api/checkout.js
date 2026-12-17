@@ -7,8 +7,15 @@ export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
   if((env.CHECKOUT_MODE ?? 'sandbox') !== 'sandbox') return json({error:'PAUSED'},503);
   const price=env.STRIPE_PRICE_ID;
   if(!priceId(price)) return json({error:'PRICE_CONFIG'},503);
+  if(env.DB){
+    try{
+      // Validate the view and its dependencies before creating a payable session.
+      await env.DB.prepare('SELECT state FROM dispute_queue WHERE intent_digest=? LIMIT 0').bind('').first();
+    }catch{return json({error:'STORE'},503)}
+  }
   const s=await stripe(env,'',{
     mode:'payment',
+    'branding_settings[display_name]':'ApplyScore',
     // Managed Payments conflicts with the card allowlist. Override only this test session.
     'managed_payments[enabled]':'false',
     'allowed_payment_method_types[0]':'card',

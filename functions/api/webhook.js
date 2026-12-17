@@ -51,9 +51,16 @@ export async function onRequestPost({request,env}){
     if(!isSession&&!pi)return json({ignored:true});
     const sid=isSession?await hash(obj.id):null;
     const db=env.DB;
+    const eventKey=await hash(event.id);
     const insert=db.prepare(`INSERT INTO notices VALUES(?,?,?,?,?)
-      ON CONFLICT(event_digest) DO NOTHING`).bind(await hash(event.id),event.type,event.created,sid,pi);
-    if(sid&&pi)await db.batch([insert,db.prepare(
+      ON CONFLICT(event_digest) DO NOTHING`).bind(eventKey,event.type,event.created,sid,pi);
+    if(event.type.startsWith('charge.dispute.')&&typeof obj.id==='string'&&/^dp_[A-Za-z0-9]+$/.test(obj.id)){
+      const outcome=event.type==='charge.dispute.created'?'open':
+        ['won','lost'].includes(obj.status)?obj.status:'unknown';
+      await db.batch([insert,db.prepare(
+        'INSERT INTO dispute_events VALUES(?,?,?) ON CONFLICT(event_digest) DO NOTHING')
+        .bind(eventKey,await hash(obj.id),outcome)]);
+    }else if(sid&&pi)await db.batch([insert,db.prepare(
       'UPDATE orders SET intent_digest=COALESCE(intent_digest,?) WHERE session_digest=?').bind(pi,sid)]);
     else await insert.run();
     if(sid)await notifyReceipt(env,event,obj,sid,pi);

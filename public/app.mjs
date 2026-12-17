@@ -118,16 +118,19 @@ async function *recover(hash,password){
   const available=receipts(hash);
   yield* available;
   const seen=new Set(await Promise.all(available.map(r=>digest(r.id))));
+  let locked=false,attempts=0;
   for(const entry of remembered()){
     if(!sealed(entry)||entry.hash!==hash||seen.has(entry.tag))continue;
+    if(!password||++attempts>8){locked=true;break}
     let receipt;
     try{
       receipt=await unseal(entry.box,password);
       if(!validReceipt(receipt)||receipt.hash!==hash||await digest(receipt.id)!==entry.tag)throw Error();
-    }catch{throw Error('Enter the correct browser passphrase and select Restore purchase before paying again.')}
+    }catch{locked=true;continue}
     seen.add(entry.tag);
     yield receipt;
   }
+  if(locked)throw Error('A saved receipt is locked. Check the browser passphrase or import a backup before paying again.');
 }
 function receipts(hash){
   const old=parse(sessionStorage,'applyscore-payment',null);
@@ -251,6 +254,7 @@ $('forget').onclick=()=>{
   }catch{failed=true}
   $('vaultPass').value=$('passphrase').value=$('importReceipt').value='';
   grant=null;if(report)show();$('remember').checked=false;
+  if(!failed)$('legacyWarning').hidden=true;
   const message=failed?'Storage could not be fully cleared. Clear site data in your browser.':'Receipts removed. Close other ApplyScore tabs too.';
   status(message);notice(message);
 };
@@ -415,8 +419,10 @@ $('lockReceipt').onclick=async()=>{
   if(!grant||busy||!confirm('Keep an encrypted backup before continuing. Remove this saved receipt from this tab and browser? You may lose access.'))return;
   const {id,hash}=grant;
   lock(true);
-  const tag=await digest(id);
-  lock(false);
+  let tag;
+  try{tag=await digest(id)}
+  catch{notice('Unable to lock this receipt. Keep your backup and try again.');return}
+  finally{lock(false)}
   $('vaultPass').value='';
   grant=null;
   $('remember').checked=false;

@@ -322,7 +322,7 @@ test('explicit sandbox still creates a mocked checkout',async()=>{
 test('support summary never echoes arbitrary text',async()=>{
   const {summary}=await import('../public/help.mjs');
   const date=new Date(0);
-  assert.equal(summary('private resume',date),'ApplyScore 2.0 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
+  assert.equal(summary('private resume',date),'ApplyScore 2.1 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
   assert.match(summary('restore',date),/Restoring a receipt/);
 });
 
@@ -462,4 +462,23 @@ test('unavailable history lookup pauses protected operations without exposing th
     assert.equal(result.status,503);
     assert.deepEqual(await result.json(),{error:'STORE'});
   }
+});
+test('hosted checkout uses the fixed ApplyScore name without accepting a client override',async()=>{
+  mock();await send(checkout,{binding,hash,branding_settings:{display_name:'Untrusted'}});
+  assert.equal(calls[0].body.get('branding_settings[display_name]'),'ApplyScore');
+  assert.equal(calls[0].body.get('line_items[0][price]'),'price_Mock');
+});
+test('missing dispute migration fails closed for an otherwise paid report',async()=>{
+  const DB=(await import('./d1.mjs')).database();
+  DB.sql.exec('DROP VIEW dispute_queue');
+  mock(purchase());
+  const response=await send(download,body,{DB});
+  assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:'STORE'});
+});
+test('schema readiness check stops new Stripe sessions before migration',async()=>{
+  const DB=(await import('./d1.mjs')).database();
+  DB.sql.exec('DROP VIEW dispute_queue');
+  mock();
+  assert.equal((await send(checkout,{hash,binding},{DB})).status,503);
+  assert.equal(calls.length,0);
 });
