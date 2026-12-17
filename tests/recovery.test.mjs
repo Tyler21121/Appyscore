@@ -261,3 +261,22 @@ test('locked sibling receipt does not hide a valid paid backup',async()=>{
   assert.equal(el.vaultPass.value,'');
   assert.deepEqual(requests.map(x=>x[0]),['/api/checkout','/api/verify']);
 });
+
+test('confirmation requires paid verification and disappears after lock',async()=>{
+  await begin();
+  const el=await load('?payment=success');
+  assert.equal(el.confirmation.hidden,false);
+  assert.equal(el.restore.hidden,true);
+  assert.equal(el.saveOptions.hidden,true);
+  await el.lockReceipt.onclick();
+  assert.equal(el.confirmation.hidden,true);
+  assert.equal(el.restore.hidden,false);
+});
+test('canceled and unpaid returns have a visible recovery path',async()=>{
+  for(const value of ['cancel','unpaid']){
+    await begin();mode=value;
+    const el=await load('?payment='+(value==='cancel'?'cancel':'success'));
+    assert.equal(el.confirmation.hidden,true);assert.equal(el.restore.hidden,false);
+    assert.match(el.paymentStatus.textContent,/Restore/i);
+  }
+});

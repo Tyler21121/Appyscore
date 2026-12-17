@@ -82,7 +82,7 @@ test('verify binds session, test mode, product, payment and report',async()=>{
 test('all local links and module files exist',()=>{
   for(const file of readdirSync('public').filter(x=>x.endsWith('.html'))){
     for(const [,href] of readFileSync('public/'+file,'utf8').matchAll(/(?:href|src)="([^"]+)"/g))
-      assert.ok(href==='mailto:t03490925@gmail.com' || existsSync('public'+(href==='/'?'/index.html':href)),href);
+      assert.ok(href==='mailto:t03490925@gmail.com' || existsSync('public'+(href.split('#')[0]||'/index.html')),href);
   }
   assert.ok(existsSync('public/engine.mjs'));
 });
@@ -322,7 +322,7 @@ test('explicit sandbox still creates a mocked checkout',async()=>{
 test('support summary never echoes arbitrary text',async()=>{
   const {summary}=await import('../public/help.mjs');
   const date=new Date(0);
-  assert.equal(summary('private resume',date),'ApplyScore 2.1 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
+  assert.equal(summary('private resume',date),'ApplyScore 2.2 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
   assert.match(summary('restore',date),/Restoring a receipt/);
 });
 

@@ -10,7 +10,7 @@ let revision=0;
 function reset(){stopReader();$('vaultPass').value=$('passphrase').value=$('importReceipt').value='';clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
 for(const id of ['resume','job'])$(id).addEventListener('input',reset);
 $('clear').onclick=()=>{$('resume').value=$('job').value=$('file').value='';$('remember').checked=false;reset();status('Cleared. Saved receipts remain until you choose Forget saved receipts.');};
-$('sample').onclick=()=>{$('resume').value='IT support specialist with Windows, networking, troubleshooting and customer service experience.';$('job').value='Seeking IT support specialist with Windows, networking, troubleshooting, Active Directory, Microsoft 365 and cybersecurity experience.';reset();};
+$('sample').onclick=()=>{$('resume').value='IT support specialist with Windows, networking, troubleshooting and customer service experience.';$('job').value='Seeking IT support specialist with Windows, networking, troubleshooting, Active Directory, Microsoft 365 and cybersecurity experience.';reset();$('workspace').scrollIntoView?.({block:'start'});status('Example loaded. Select Analyze resume.');};
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else text=await readDocument(f,ext);if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document. For scanned PDFs use OCR, or paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
 function replaceContent(target,...children){
   if(typeof target.replaceChildren==='function')return target.replaceChildren(...children);
@@ -19,6 +19,8 @@ function replaceContent(target,...children){
 }
 function tags(id,items){replaceContent($(id),...items.map(t=>{const el=document.createElement('span');el.textContent=t;return el;}));}
 function show(){
+  $('confirmation').hidden=!grant;
+  $('checkoutIntro').hidden=$('saveOptions').hidden=$('restore').hidden=!!grant;
   $('emailCopy').hidden=$('lockReceipt').hidden=!grant;
 $('exportReceipt').hidden=!grant;refreshTools(); $('score').textContent=report.score+'%';$('summary').textContent=`${report.matched.length} of ${report.terms.length} terms matched (required terms weighted twice).`;tags('matched',report.matched.length?report.matched:['None']);tags('missing',report.missing.length?report.missing:['No missing keywords detected']);replaceContent($('tips'),...report.tips.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));$('results').hidden=false;$('pdf').hidden=!grant;$('premium').hidden=!!grant; }
 $('scan').onclick=()=>{if(!$('resume').value.trim()||!$('job').value.trim()){status('Enter both fields.');return;}if(report&&!$('results').hidden){$('results').scrollIntoView?.({block:'start'});return;}reset();report=analyze($('resume').value,$('job').value);if(report.score===null){status('No usable terms.');return;}show();status('Analysis complete.');$('results').scrollIntoView?.({block:'start'});};
@@ -191,7 +193,7 @@ async function payment(restore,automatic=false){
           if(result.paid===true){
             report=snapshot;grant=saved;
             show();
-            notice('Payment verified. Premium PDF unlocked.'+await saveChoice(saved,password));
+            notice((await saveChoice(saved,password)).trim());
             status(automatic?'Your paid report was restored automatically.':'Your report is ready.');
             return;
           }
@@ -289,10 +291,16 @@ async function onReturn(){
       if(ticket!==revision||report)return;
       report=saved.report;grant=null;show();
       $('results').scrollIntoView?.({block:'start'});
-      if(outcome==='success'){await payment(true,true);return}
+      if(outcome==='success')await payment(true,true);
+      else notice('Checkout canceled. Restore purchase to check payment or choose Unlock to resume.');
+      if(ticket===revision){
+        $('purchase').scrollIntoView?.({block:'start'});
+        $('purchase').focus?.({preventScroll:true});
+      }
+      if(outcome==='success')return;
     }
   }catch{}
-  status(outcome==='cancel'?'Checkout canceled. Your report is still here. Unlock reopens an available session. Use Restore if payment may have completed.':
+  status(outcome==='cancel'?'Checkout canceled. Use Restore purchase with the original inputs if you may have paid.':
     'Analyze the original input and choose Restore purchase.');
 }
 let displayed=null;

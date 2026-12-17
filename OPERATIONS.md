@@ -1,10 +1,10 @@
-# ApplyScore 2.1 | Sandbox operations
+# ApplyScore 2.2 | Sandbox operations
 
-**Preview upgrade**  Read REVIEW-2.1.md before deployment. Back up the sandbox and apply migration 003 before the code update. Never run operations/review-win.sql as a migration.
+**Preview upgrade**  Read REVIEW-2.2.md before deployment. Existing 2.1 previews already have 003. Keep optional mail off unless the separate 004 migration and private sandbox adapter are ready. Never run operations/review-win.sql as a migration.
 
 ## Before a preview
 
-- Confirm the Git base is b2a4352cd6a3ae884c6e33aef1bdf60e9bd4f84f. Keep it as the rollback point. Do not put this ZIP in a nested folder. Use a dedicated preview origin and sandbox variables as documented in README.md.
+- Confirm the Git base is 5c67be5ebf8bdde92158608a8950295bb4089cb1. Keep it as the rollback point. Do not put this ZIP in a nested folder. Use a dedicated preview origin and sandbox variables as documented in README.md.
 - Run npm test. The new tests cover weighted points, template drafting, missing facts, protected report content and clearing writing inputs. The browser smoke test requires a trusted, installed browser. Verify 320, 375, 768 and 1280 pixel widths, keyboard navigation, focus visibility, screen reader feedback, file import, text download, cancel, automatic restore and PDF export before public rollout.
 - Verify downloaded text opens as UTF-8. Try a fictional example. Confirm edits reset stale analysis and do not enter checkout or receipt data. Never use customer resumes in a bug report.
 
@@ -24,7 +24,7 @@ Keep live payments off. Before a commercial launch assign a support owner, verif
 
 If the preview fails, leave production at 1.8. If an approved deployment later fails, restore the known-good 1.8 Pages build and reconcile Git main before another automatic deployment. Check that the footer, sandbox badge, verification and PDF download agree with the active release. Do not delete purchase data or rotate keys as a routine rollback step.
 
-## Phase 2.1 payment safeguards
+## Phase 2.2 payment safeguards
 
 - A repeated Unlock checks available receipts before opening Stripe. A paid receipt unlocks the report. A single matching open checkout may be resumed. Verified expired attempts allow a fresh checkout. A missing session, refund, dispute, ambiguous result or provider outage requires recovery or review. Keep the original tab and do not advise a second purchase.
 - When a creation response is lost, an identical retry in this tab reuses a random binding for up to one hour. The Stripe POST uses a deterministic key derived from its parameters. A distinct browser or tab without the original state may create a separate session. Clearing storage, waiting too long or changing the report or checkout configuration can also bypass retry protection. D1 records payment observations when configured. They do not deduplicate separate purchases.
