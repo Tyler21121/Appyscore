@@ -120,7 +120,7 @@ test('Resend simulation sends only static content, retries missing acknowledgeme
   assert.equal(row().state,'accepted');
   const a=calls[0];
   assert.equal(a.url,'https://api.resend.com/emails');
-  assert.equal(a.redirect,'error');
+  assert.equal(a.redirect,'manual');
   assert.equal(a.headers['Idempotency-Key'],calls[1].headers['Idempotency-Key']);
   assert.equal(a.body,calls[1].body);
   assert.doesNotMatch(a.body,/example.com|cs_test_|pi_Example|fake|report_hash/);
@@ -137,4 +137,50 @@ test('Resend simulation suppresses customer addresses, failed events, live mode 
   await post(undefined,{},true);
   env.CHECKOUT_MODE='live';await post();
   assert.equal(network.mock.callCount(),0);
+});
+
+test('Resend preview declares a user agent and logs only the rejection status',async t=>{
+  const {post,env,row}=await harness(t);
+  env.RECEIPT_DELIVERY='resend-test';
+  env.RESEND_API_KEY='fake';
+  const warnings=t.mock.method(console,'warn',()=>{});
+  const mock=t.mock.method(globalThis,'fetch',async()=>new Response('private detail',{status:403}));
+  assert.equal(await post(),503);
+  assert.equal(mock.mock.calls[0].arguments[1].headers['User-Agent'],'ApplyScore-Preview/2.3.1');
+  assert.deepEqual(warnings.mock.calls.map(c=>c.arguments),[['Resend simulation rejected',403]]);
+  assert.equal(row().state,'retry');
+});
+test('Pages transport survives missing timeout helper, redirect, network outage and rate limit',async t=>{
+  const {post,env,row}=await harness(t);
+  env.RECEIPT_DELIVERY='resend-test';env.RESEND_API_KEY='fake';
+  const original=AbortSignal.timeout;
+  t.after(()=>{AbortSignal.timeout=original});
+  AbortSignal.timeout=undefined;
+  const logs=t.mock.method(console,'warn',()=>{});
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls.push([url,opts.redirect,opts.headers['Idempotency-Key']]);
+    if(opts.redirect!=='manual')throw Error('Unsupported redirect');
+    if(calls.length===1)return Response.redirect('https://example.invalid/',307);
+    if(calls.length===2)throw Error('private network details');
+    if(calls.length===3)return new Response('private body',{status:429});
+    return Response.json({id:'accepted'});
+  });
+  for(let i=1;i<=3;i++){
+    assert.equal(await post(),503);assert.equal(row().state,'retry');
+    assert.equal(calls.length,i);
+  }
+  assert.equal(await post(),200);assert.equal(await post(),200);
+  assert.equal(row().state,'accepted');assert.equal(calls.length,4);
+  for(const call of calls)assert.deepEqual(call,calls[0]);
+  assert.doesNotMatch(JSON.stringify(logs.mock.calls.map(c=>c.arguments)),/private|fake/);
+});
+test('hung provider is aborted, retryable, and does not leave a lease',async t=>{
+  const {post,env,row}=await harness(t);
+  env.RECEIPT_DELIVERY='resend-test';env.RESEND_API_KEY='fake';
+  t.mock.method(console,'warn',()=>{});
+  t.mock.method(globalThis,'fetch',async(_,opts)=>new Promise((resolve,reject)=>{
+    opts.signal.addEventListener('abort',()=>reject(Error('timeout')),{once:true});
+  }));
+  assert.equal(await post(),503);assert.equal(row().state,'retry');assert.equal(row().lease,null);
 });
