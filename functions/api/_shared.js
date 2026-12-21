@@ -1,6 +1,8 @@
 import {sharedLimit} from '../../lib/store.js';
 import {throttle} from '../../lib/throttle.js';
-export const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+export const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store',
+  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+  'Cross-Origin-Resource-Policy':'same-origin',"Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'" }});
 export const hex=s=>
   typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 export const sessionId=id=>typeof id==='string' && /^cs_test_[A-Za-z0-9]+$/.test(id);

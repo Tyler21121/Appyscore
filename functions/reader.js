@@ -17,20 +17,46 @@ addEventListener('message',async event=>{
     if(ext==='docx'){
       text=await (await load(modules[0])).readWord(bytes);
     }else if(ext==='pdf'){
+      // Fallbacks scoped to this temporary, opaque frame only.
+      if(!Uint8Array.prototype.toHex)Object.defineProperty(Uint8Array.prototype,'toHex',{
+        value(){return Array.from(this,n=>n.toString(16).padStart(2,'0')).join('')}
+      });
+      for(const type of [Map,WeakMap]){
+        if(!type.prototype.getOrInsertComputed)Object.defineProperty(type.prototype,'getOrInsertComputed',{
+          value(k,make){if(!this.has(k))this.set(k,make(k));return this.get(k)}
+        });
+        if(!type.prototype.getOrInsert)Object.defineProperty(type.prototype,'getOrInsert',{
+          value(k,v){if(!this.has(k))this.set(k,v);return this.get(k)}
+        });
+      }
       globalThis.pdfjsWorker=await load(modules[1]);
       const pdf=await load(modules[0]);
-      const doc=await pdf.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,useWorkerFetch:false,useWasm:false,isOffscreenCanvasSupported:false}).promise;
-      if(doc.numPages>50)throw Error();
-      for(let n=1;n<=doc.numPages;n++){
-        const page=await doc.getPage(n);
-        text+=(await page.getTextContent()).items.map(x=>x.str||'').join(' ')+'\\n';
-        if(text.length>200000)throw Error();
-      }
-      await doc.destroy();
+      if(pdf.version!=='6.2.108')throw Error();
+      // Text extraction only. Never instantiate a viewer or a scripting manager.
+      const task=pdf.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,useWorkerFetch:false,
+        useWasm:false,isOffscreenCanvasSupported:false,disableFontFace:true,
+        useSystemFonts:false,enableXfa:false});
+      try{
+        const doc=await task.promise;
+        if(doc.numPages>50)throw Error();
+        for(let n=1;n<=doc.numPages;n++){
+          const page=await doc.getPage(n);
+          try{
+            const {items}=await page.getTextContent();
+            let first=true;
+            for(const item of items){
+              const part=item.str||'';
+              if(text.length+part.length+1>200000)throw Error();
+              text+=(first?'':' ')+part;first=false;
+            }
+            text+='\\n';
+          }finally{page.cleanup()}
+        }
+      }finally{await task.destroy()}
     }
     port.postMessage(text.length<=200000?text:null);
   }catch{port.postMessage(null)}
 },{once:true});
 </script>`,{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy,
-    'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex'}});
+    'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex','Cross-Origin-Resource-Policy':'same-origin'}});
 }

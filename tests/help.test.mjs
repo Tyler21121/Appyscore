@@ -19,11 +19,18 @@ test('help controls build a local summary and clear stale results',async t=>{
   assert.equal(controls.summary.textContent,'');
 });
 
-for (const page of ['support','privacy','terms']) {
+for (const page of ['support','terms']) {
   test(page+' uses the approved support address without prefilled data',()=>{
     const html=readFileSync('public/'+page+'.html','utf8');
-    const email='t03490925@gmail.com';
+    const email=readFileSync('public/support.html','utf8').match(/href="mailto:([^"]+)"/)[1];
+    assert.match(email,/^[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]+$/i);
     assert.deepEqual([...html.matchAll(/href="mailto:([^"]+)"/g)].map(m=>m[1]),[email]);
     assert.ok(html.includes('>'+email+'</a>'));
   });
 }
+
+test('privacy links to support without duplicating a personal email',()=>{
+ const html=readFileSync('public/privacy.html','utf8');
+ assert.match(html,/href="\/support.html"/);
+ assert.doesNotMatch(html,/mailto:|@/);
+});

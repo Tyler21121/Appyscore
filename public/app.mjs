@@ -7,11 +7,15 @@ import {analyze as legacy} from './legacy.mjs';
 import {analyze} from './engine.mjs';
 const $=id=>document.getElementById(id);let report=null;let grant=null;const status=t=>$('status').textContent=t;
 let revision=0;
+// Do not restore passphrases when navigating back from hosted Checkout.
+globalThis.addEventListener?.('pagehide',()=>{
+  $('vaultPass').value=$('passphrase').value=$('importReceipt').value='';
+});
 function reset(){stopReader();$('vaultPass').value=$('passphrase').value=$('importReceipt').value='';clearTools();revision++;try{sessionStorage.removeItem('applyscore:pending')}catch{}notice("");$("scan").disabled=false;report=null;grant=null;$('results').hidden=true;}
 for(const id of ['resume','job'])$(id).addEventListener('input',reset);
 $('clear').onclick=()=>{$('resume').value=$('job').value=$('file').value='';$('remember').checked=false;reset();status('Cleared. Saved receipts remain until you choose Forget saved receipts.');};
 $('sample').onclick=()=>{$('resume').value='IT support specialist with Windows, networking, troubleshooting and customer service experience.';$('job').value='Seeking IT support specialist with Windows, networking, troubleshooting, Active Directory, Microsoft 365 and cybersecurity experience.';reset();$('workspace').scrollIntoView?.({block:'start'});status('Example loaded. Select Analyze resume.');};
-$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else text=await readDocument(f,ext);if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document. For scanned PDFs use OCR, or paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('file').value='';reset();const ticket=revision;$("resume").value="";if(f.size>10*1024*1024){status('File exceeds 10 MB.');return;}status('Reading document…');$('scan').disabled=true;try{let text;const ext=f.name.split('.').pop().toLowerCase();if(ext==='txt')text=await f.text();else text=await readDocument(f,ext);if(ticket!==revision)return;if(!text.trim())throw Error('No selectable text found. Scanned PDFs need OCR; paste text instead.');$('resume').value=text;status('Document loaded.');}catch(e){if(ticket!==revision)return;status('Could not read document. For scanned PDFs use OCR, or paste text instead.');}finally{if(ticket===revision)$('scan').disabled=false;}};
 function replaceContent(target,...children){
   if(typeof target.replaceChildren==='function')return target.replaceChildren(...children);
   target.textContent='';
@@ -65,7 +69,7 @@ async function api(path,body){
   const timer=setTimeout(()=>controller.abort(),18000);
   try {
     res=await fetch('/api/'+path,{
-      method:'POST',headers:{'Content-Type':'application/json'},
+      method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(body),signal:controller.signal
     });
     if(path==='report'&&res.ok&&res.headers.get('content-type')==='application/pdf')return await res.blob();
@@ -436,7 +440,7 @@ $('lockReceipt').onclick=async()=>{
   try{tag=await digest(id)}
   catch{notice('Unable to lock this receipt. Keep your backup and try again.');return}
   finally{lock(false)}
-  $('vaultPass').value='';
+  $('vaultPass').value=$('passphrase').value=$('importReceipt').value='';
   grant=null;
   $('remember').checked=false;
   $('passphrase').value='';
@@ -459,3 +463,9 @@ $('lockReceipt').onclick=async()=>{
   }
   notice(partial?'Local removal incomplete. Clear site data before leaving.':'Report locked. Close other tabs and use your encrypted backup to recover.');
 };
+
+// Recheck expiry on return to an idle tab without touching paid tab receipts.
+globalThis.addEventListener?.('focus',()=>{
+  try{pruneTemporary(sessionStorage)}catch{}
+  remembered();
+});

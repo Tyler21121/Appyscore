@@ -14,6 +14,8 @@ export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
     }catch{return json({error:'STORE'},503)}
   }
   const s=await stripe(env,'',{
+    // Stripe Checkout collects the email. Use Stripe's Successful payments
+    // setting for payment receipts. Never accept a client-supplied recipient.
     mode:'payment',
     'branding_settings[display_name]':'ApplyScore',
     // Managed Payments conflicts with the card allowlist. Override only this test session.

@@ -82,7 +82,7 @@ test('verify binds session, test mode, product, payment and report',async()=>{
 test('all local links and module files exist',()=>{
   for(const file of readdirSync('public').filter(x=>x.endsWith('.html'))){
     for(const [,href] of readFileSync('public/'+file,'utf8').matchAll(/(?:href|src)="([^"]+)"/g))
-      assert.ok(href==='mailto:t03490925@gmail.com' || existsSync('public'+(href.split('#')[0]||'/index.html')),href);
+      assert.ok(href===readFileSync('public/support.html','utf8').match(/href="(mailto:[^"]+)"/)[1] || existsSync('public'+(href.split('#')[0]||'/index.html')),href);
   }
   assert.ok(existsSync('public/engine.mjs'));
 });
@@ -491,5 +491,29 @@ test('completed unpaid checkout distinguishes failure from processing only for b
       {paid:false,reason:status==='processing'?'PROCESSING':'FAILED'});
     mock(attempt);
     assert.deepEqual(await (await send(verify,{id,hash,secret:hash})).json(),{paid:false});
+  }
+});
+
+test('Stripe collects contact details without app email overrides or paid invoicing',async()=>{
+  mock();
+  const email='fictional@example.com';
+  const r=await send(checkout,{hash,binding,email,customer_email:email,receipt_email:email,
+    'payment_intent_data[receipt_email]':email,customer_creation:'always',invoice_creation:{enabled:true},
+    resume:'private resume text',passphrase:'private passphrase'});
+  assert.equal(r.status,200);
+  assert.equal(calls.length,1);
+  const {body}=calls[0];
+  assert.equal(body.get('mode'),'payment');
+  assert.doesNotMatch([...body.keys()].join(' '),/customer|receipt_email|invoice_creation|passphrase|resume/);
+  assert.doesNotMatch([...body.values()].join(' '),/example.com|private/);
+  assert.deepEqual(await r.json(),{url,id});
+});
+test('privacy headers apply to rejected and successful checkout responses',async()=>{
+  mock();
+  for(const r of [await send(),await send(checkout,{})]){
+    assert.equal(r.headers.get('Cross-Origin-Resource-Policy'),'same-origin');
+    assert.equal(r.headers.get('Referrer-Policy'),'no-referrer');
+    assert.equal(r.headers.get('X-Content-Type-Options'),'nosniff');
+    assert.equal(r.headers.get('Cache-Control'),'no-store');
   }
 });

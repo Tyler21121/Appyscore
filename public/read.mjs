@@ -1,8 +1,8 @@
 // Only fixed, integrity-checked assets are passed into the opaque reader.
 const assets=[
   ['/docx.mjs','sha256-rMnQSPwVYIaRiW5anq2viQZqiqY+IcfQ74IMJewZKZk='],
-  ['/vendor/pdf.min.mjs','sha256-IiECDqUIR53MEiHzbycxZWM5IwCXxpuh94gCgywK1oU='],
-  ['/vendor/pdf.worker.min.mjs','sha256-UaL9HqR/GpsIFOZeDDNsc5xUlXeV7ndOj5PLgegCjdE='],
+  ['/vendor/pdf.min.mjs','sha256-4L44Y8I8ivIwWxZUj+vVjn+IdKRgJTMX13cc3bwcD20='],
+  ['/vendor/pdf.worker.min.mjs','sha256-BhP0FJDdaqzu16k/u9OMhebWqmBHS2WIxudwnPvhjLM='],
 ];
 async function source(index){
   const [path,integrity]=assets[index];
@@ -13,7 +13,7 @@ async function source(index){
 let cancel;
 export function stopReader(){cancel?.()}
 export function readDocument(file,ext){
-  if(!['pdf','docx'].includes(ext))return Promise.reject(Error());
+  if(!file || file.size>10485760 || !['pdf','docx'].includes(ext))return Promise.reject(Error());
   stopReader();
   return new Promise((resolve,reject)=>{
     const iframe=document.createElement('iframe');
@@ -40,6 +40,7 @@ export function readDocument(file,ext){
     iframe.onload=async()=>{
       try{
         const modules=await Promise.all((ext==='pdf'?[1,2]:[0]).map(source));
+        if(done)return;
         const bytes=await file.arrayBuffer();
         if(!done)iframe.contentWindow.postMessage({ext,bytes,modules},'*',[port2,bytes]);
       }catch{finish(null)}

@@ -19,6 +19,8 @@ test('button through both Pages handlers with only Stripe mocked',async()=>{
   globalThis.location={search:'',assign:url=>redirect=url};
   globalThis.fetch=async (path,options)=>{
     if(path.startsWith('/api/')){
+      assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit');
+      assert.equal(options.cache,'no-store');assert.equal(options.referrerPolicy,'no-referrer');
       if(missing)return new Response('missing',{status:404});
       const request=new Request(origin+path,options);
       request.headers.set('Origin',origin);

@@ -10,6 +10,7 @@ export const onRequestPost=endpoint(async (data,origin,env)=>{
   return new Response(render(data.report),{headers:{
     'Content-Type':'application/pdf','Cache-Control':'private, no-store',
     'Content-Disposition':'attachment; filename="ApplyScore-professional.pdf"',
-    'X-Content-Type-Options':'nosniff'
+    'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+    'Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':'DENY'
   }});
 },'report');
