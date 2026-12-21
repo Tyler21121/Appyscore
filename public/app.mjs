@@ -41,7 +41,7 @@ const errors={
   LOCKED:'No eligible payment was found.',
   SITE_ORIGIN:'Check SITE_ORIGIN in the active Pages environment.',
   ORIGIN:'Open the exact HTTPS site configured in SITE_ORIGIN.',
-  PAUSED:'New checkouts are paused. For an existing payment, choose Restore purchase.',
+  PAUSED:'New checkouts are paused. Existing Stripe links cannot be reopened here. Choose Restore purchase to check a payment.',
   TEST_KEY:'Configure STRIPE_SECRET_KEY with a test secret in Pages.',
   PRICE_CONFIG:'Set STRIPE_PRICE_ID in Pages to the sandbox price ID beginning with price_.',
   PRICE:'Check that the active price and secret belong to the same Stripe sandbox.',
@@ -53,7 +53,7 @@ const errors={
   PERMISSION:'Stripe denied access. Check the sandbox key permissions.',
   AUTH:'Stripe rejected the test credentials. Check the Pages secret.',
   INPUT:'Invalid report or session. Analyze again.',
-  SESSION:'Stripe did not return a usable hosted test session.',
+  SESSION:'Stripe did not return a matching open checkout. Choose Restore purchase or contact Help before paying again.',
   REQUEST_SETUP:'REQUEST_SETUP — The server could not prepare checkout. Check the Pages runtime.',
   TRANSPORT:'TRANSPORT — The server received no usable HTTP response. Check the connection to Stripe.',
   TIMEOUT:'TIMEOUT — The request timed out. Check for an existing session before retrying.',
@@ -74,7 +74,11 @@ async function api(path,body){
     });
     if(path==='report'&&res.ok&&res.headers.get('content-type')==='application/pdf')return await res.blob();
     data=await res.json().catch(()=>null);
-  } catch {throw Error('Payment request timed out or could not connect.')}
+  } catch {
+    throw Error(path==='checkout'?
+      'Checkout could not connect. Stay in this tab and retry Unlock with the same inputs. If you already paid, use Restore purchase first.':
+      'Payment could not be checked. Stay in this tab and retry Restore purchase before paying again.');
+  }
   finally {clearTimeout(timer)}
   if(!data || [404,405,501].includes(res.status))
     throw Error('Check Pages Functions at /api/'+path+' (HTTP '+res.status+').');
@@ -195,7 +199,7 @@ async function payment(restore,automatic=false){
           if(key===hash && !resume && typeof result.resume==='string' &&
              result.resume.startsWith('https://checkout.stripe.com/'))resume={url:result.resume,saved};
           if(result.missing)missing++;
-          if(result.reason)reason=result.reason;
+          if(result.reason && (!reason||['DISPUTE','REFUND','REVIEW'].includes(result.reason)))reason=result.reason;
           if(result.paid===true){
             report=snapshot;grant=saved;
             show();
@@ -214,6 +218,8 @@ async function payment(restore,automatic=false){
       }
       if(!restore && found!==expired)
         throw Error('An earlier checkout is unresolved. Use Restore purchase or contact Help before paying again.');
+      if(restore && resume && found!==expired+1)
+        throw Error('Multiple checkouts need review. Contact Help before paying again.');
       if(restore && resume)throw Error('Payment not confirmed. Choose Unlock to reopen the existing checkout.');
       if(restore && found && found===expired)throw Error('Checkout expired without payment. Choose Unlock to start again.');
       if(restore && !found)throw Error('No receipt for this report. Use the same browser and original input.');
@@ -243,11 +249,27 @@ async function payment(restore,automatic=false){
     }
     location.assign(url);
   }catch(e){
-    if(!restore)try{sessionStorage.removeItem(pendingKey)}catch{}
+    if(!restore && current===report)try{sessionStorage.removeItem(pendingKey)}catch{}
     if(current===report){notice(e.message);if(automatic)status('Check the payment message below.')}
   }finally{lock(false)}
 }
-$('premium').onclick=()=>payment(false);
+// Web Locks prevent simultaneous checkout requests in cooperating tabs.
+// No extra identifiers or credentials go into persistent browser storage.
+$('premium').onclick=async()=>{
+  if(busy||!report)return;
+  const current=report;
+  const locks=globalThis.navigator?.locks;
+  if(!locks?.request)return payment(false);
+  try{
+    await locks.request('applyscore:checkout',{ifAvailable:true},async held=>{
+      if(current!==report||busy)return;
+      if(!held){notice('Checkout is starting in another tab. Return to that tab before trying again.');return}
+      await payment(false);
+    });
+  }catch{
+    if(current===report)notice('Unable to coordinate checkout. Close other ApplyScore tabs and use Restore purchase before retrying.');
+  }
+};
 $('restore').onclick=()=>payment(true);
 $('forget').onclick=()=>{
   if(busy)return;
@@ -362,6 +384,22 @@ $('saveLetter').onclick=()=>{
 };
 
 export const ready=onReturn();
+// A browser back/forward cache restore skips module startup. Recheck without
+// opening Checkout. If no pending order remains, never reuse an old grant.
+globalThis.addEventListener?.('pageshow',event=>{
+  if(!event.persisted||busy||!report)return;
+  grant=null;show();
+  $('remember').checked=false;
+  try{
+    const pending=parse(sessionStorage,pendingKey,null);
+    if(pending && fresh(pending.created,day)){
+      sessionStorage.removeItem(pendingKey);
+      void payment(true,true);
+      return;
+    }
+  }catch{}
+  notice('Choose Restore purchase to recheck your payment before downloading.');
+});
 
 function takePassword(){
   const value=$('passphrase').value;

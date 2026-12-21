@@ -313,3 +313,49 @@ test('pending and failed returns stay locked and do not create another checkout'
     assert.equal(requests.filter(([path])=>path==='/api/checkout').length,1);
   }
 });
+
+test('return from browser history rechecks a pending payment without creating another session',async t=>{
+  const listeners={};
+  t.after(()=>{delete globalThis.addEventListener});
+  globalThis.addEventListener=(name,cb)=>{listeners[name]=cb};
+  await begin();
+  const el=await load();
+  const pending=session.getItem('applyscore:pending');
+  el.sample.onclick();el.scan.onclick();
+  session.setItem('applyscore:pending',pending);
+  listeners.pageshow({persisted:true});
+  for(let n=0;n<50&&el.pdf.hidden;n++)await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(el.pdf.hidden,false);
+  assert.equal(session.getItem('applyscore:pending'),null);
+  listeners.pageshow({persisted:true});
+  assert.equal(el.pdf.hidden,true);
+  assert.deepEqual(requests.map(r=>r[0]),['/api/checkout','/api/verify']);
+});
+test('web lock contention never creates a second checkout',async t=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  t.after(()=>{if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator});
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{locks:{request:async(name,options,fn)=>{
+    assert.equal(name,'applyscore:checkout');
+    assert.equal(options.ifAvailable,true);
+    return fn(null);
+  }}}});
+  session.clear();device.clear();requests=[];
+  const el=await load();
+  el.sample.onclick();el.scan.onclick();
+  await el.premium.onclick();
+  assert.match(el.paymentStatus.textContent,/another tab/);
+  assert.equal(requests.length,0);
+});
+test('multiple open sessions do not suggest another payment or redirect',async()=>{
+  await begin();
+  const el=await load('?payment=cancel');
+  const key='applyscore-payment:'+requests[0][1].hash;
+  const [saved]=JSON.parse(session.getItem(key));
+  session.setItem(key,JSON.stringify([saved,{...saved,id:'cs_test_Second'}]));
+  mode='open';
+  await el.restore.onclick();
+  assert.match(el.paymentStatus.textContent,/Multiple checkouts/);
+  await el.premium.onclick();
+  assert.equal(requests.filter(r=>r[0]==='/api/checkout').length,1);
+  assert.equal(el.pdf.hidden,true);
+});

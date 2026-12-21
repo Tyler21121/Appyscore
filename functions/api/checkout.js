@@ -1,4 +1,4 @@
-import {record} from '../../lib/store.js';
+import {record,checkoutConflict} from '../../lib/store.js';
 import {hash as digest} from './_shared.js';
 import {json,hex,stripe,endpoint,sessionId,priceId,matchesPrice} from './_shared.js';
 
@@ -37,6 +37,16 @@ export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
      !s.url.startsWith('https://checkout.stripe.com/'))
     return json({error:'SESSION'},502);
   if(!matchesPrice(s,price)) return json({error:'PRICE_MISMATCH'},502);
-  if(env.DB)await record(env.DB,await digest(s.id));
+  if(s.status!=='open'||s.payment_status!=='unpaid'||
+     s.metadata?.binding!==binding||s.metadata.report_hash!==hash||
+     s.metadata.product!=='applyscore-v12'||s.metadata.price_id!==price)
+    return json({error:'SESSION'},502);
+  if(env.DB){
+    try{
+      const sid=await digest(s.id);
+      await record(env.DB,sid);
+      if(await checkoutConflict(env.DB,sid,null,true))return json({error:'REVIEW'},409);
+    }catch{return json({error:'STORE'},503)}
+  }
   return json({url:s.url,id:s.id});
 },'checkout');

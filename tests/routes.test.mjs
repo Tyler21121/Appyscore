@@ -14,12 +14,16 @@ const session={url,id,livemode:false,
       livemode:false,paid:true,refunded:false,amount_refunded:0,disputed:false}},
     line_items:{has_more:false,data:[{quantity:1,price:{id:'price_Mock',unit_amount:999,currency:'usd',type:'one_time'}}]},status:'complete',payment_status:'paid',
   amount_total:999,currency:'usd',mode:'payment',metadata:{report_hash:hash,binding,product:'applyscore-v11'}};
+function created(source=session){
+  return {...source,status:'open',payment_status:'unpaid',payment_intent:null,
+    metadata:{product:'applyscore-v12',price_id:'price_Mock',binding,report_hash:hash}};
+}
 let calls;
 function mock(data=session,status=200){
   calls=[];
   globalThis.fetch=async (path,opts)=>{
     calls.push({path,...opts,body:opts.body?new URLSearchParams(opts.body):undefined});
-    return Response.json(data,{status});
+    return Response.json(opts.method==='POST' && data?.id ? created(data):data,{status});
   };
 }
 let client=0;
@@ -173,7 +177,7 @@ test('runtime setup failure is identified before fetch',async()=>{
 });
 test('form is explicitly encoded with no dependency on static timeout helper',async()=>{
   let sent;
-  globalThis.fetch=async(path,opts)=>{sent=opts;return Response.json(session)};
+  globalThis.fetch=async(path,opts)=>{sent=opts;return Response.json(created())};
   const timeout=AbortSignal.timeout;
   try {
     AbortSignal.timeout=undefined;
@@ -197,7 +201,7 @@ test('checkout and restore use redirect mode supported by Pages on 2026-12-12',a
     // Model the documented pre-flag Workers restriction before network I/O.
     if(options.redirect==='error') throw new TypeError('Unsupported redirect mode');
     sent.push(options.redirect);
-    return Response.json(session);
+    return Response.json(options.method==='POST'?created():session);
   };
   assert.equal((await send()).status,200);
   assert.deepEqual(await (await send(verify,{id,secret,hash})).json(),{paid:true});
@@ -230,7 +234,7 @@ test('card-only sandbox checkout overrides Managed Payments for this session',as
     form=new URLSearchParams(options.body);
     if(form.has('allowed_payment_method_types[0]') && form.get('managed_payments[enabled]')!=='false')
       return Response.json({error:{type:'invalid_request_error'}},{status:400});
-    return Response.json(session);
+    return Response.json(options.method==='POST'?created():session);
   };
   const res=await send(checkout,{hash,binding,managed_payments:{enabled:true}});
   assert.equal(res.status,200);
@@ -322,7 +326,7 @@ test('explicit sandbox still creates a mocked checkout',async()=>{
 test('support summary never echoes arbitrary text',async()=>{
   const {summary}=await import('../public/help.mjs');
   const date=new Date(0);
-  assert.equal(summary('private resume',date),'ApplyScore 2.3 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
+  assert.equal(summary('private resume',date),'ApplyScore 2.5 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
   assert.match(summary('restore',date),/Restoring a receipt/);
 });
 
@@ -335,7 +339,7 @@ test('Stripe retries reuse the key only for identical checkout parameters',async
   assert.notEqual(keys[0],keys[2]);
 });
 test('only the matching open sandbox session supplies a checkout link',async()=>{
-  const open={...session,status:'open',payment_status:'unpaid',
+  const open={...session,payment_intent:null,status:'open',payment_status:'unpaid',
     metadata:{...session.metadata,product:'applyscore-v12',price_id:'price_Mock'}};
   for(const [patch,expected] of [[{},{paid:false,resume:url}],[{status:'expired'},{paid:false,expired:true}],
     [{livemode:true},{paid:false}],[{url:'https://example.invalid/'},{paid:false}],
@@ -516,4 +520,69 @@ test('privacy headers apply to rejected and successful checkout responses',async
     assert.equal(r.headers.get('X-Content-Type-Options'),'nosniff');
     assert.equal(r.headers.get('Cache-Control'),'no-store');
   }
+});
+
+test('checkout never redirects to a closed, paid, or mismatched session',async()=>{
+  const open=created();
+  for(const fields of [{status:'expired'},{status:'complete'},{payment_status:'paid'},
+    {metadata:null},...['binding','report_hash','product','price_id'].map(k=>({metadata:{...open.metadata,[k]:'unrelated'}}))]){
+    globalThis.fetch=async()=>Response.json({...open,...fields});
+    const result=await send();
+    assert.equal(result.status,502);
+    assert.deepEqual(await result.json(),{error:'SESSION'});
+  }
+});
+test('pause blocks reopening but allows paid receipt verification',async()=>{
+  mock(created());
+  const r=await send(verify,{id,hash,secret},{CHECKOUT_MODE:'paused'});
+  assert.deepEqual(await r.json(),{paid:false,reason:'PAUSED'});
+});
+test('inconsistent open and expired attempts never invite a new charge',async()=>{
+  for(const status of ['open','expired']){
+    for(const [patch,reason] of [
+      [{status:'processing'},'PROCESSING'],[{status:'succeeded'},'PROCESSING'],
+      [{status:'requires_capture'},'PROCESSING'],[{status:'unknown'},'REVIEW'],
+      [{latest_charge:{amount_refunded:1}},'REFUND'],[{latest_charge:{disputed:true}},'DISPUTE']]){
+      mock({...created(),status,payment_intent:{id:'pi_Mock',livemode:false,...patch}});
+      assert.deepEqual(await (await send(verify,{id,hash,secret})).json(),{paid:false,reason});
+    }
+  }
+});
+test('new checkout and recovery both honor a previous paid or blocked record',async()=>{
+  for(const state of ['paid','blocked']){
+    const DB=(await import('./d1.mjs')).database();
+    await (await import('../lib/store.js')).record(DB,await digest(id),'intent',state);
+    mock();
+    assert.equal((await send(checkout,{hash,binding},{DB})).status,409);
+    for(const status of ['open','expired']){
+      mock({...created(),status});
+      assert.deepEqual(await (await send(verify,{id,hash,secret},{DB})).json(),{paid:false,reason:'REVIEW'});
+    }
+    DB.sql.close();
+  }
+});
+test('an interrupted card attempt can resume unless its intent is on hold',async()=>{
+  for(const kind of [null,'charge.refunded','charge.dispute.created','charge.dispute.closed']){
+    const DB=(await import('./d1.mjs')).database();
+    if(kind)DB.sql.prepare('INSERT INTO notices VALUES (?,?,1,NULL,?)').run('ev',kind,await digest('pi_Mock'));
+    mock({...created(),payment_intent:{id:'pi_Mock',livemode:false,status:'requires_payment_method'}});
+    assert.deepEqual(await (await send(verify,{id,hash,secret},{DB})).json(),
+      kind?{paid:false,reason:'REVIEW'}:{paid:false,resume:url});
+    DB.sql.close();
+  }
+});
+test('a refund arriving during verification blocks that same PDF request',async()=>{
+  const DB=(await import('./d1.mjs')).database(),prepare=DB.prepare.bind(DB);
+  const pi=await digest('pi_Mock');
+  let checks=0;
+  DB.prepare=query=>{
+    if(query.includes('AS adverse') && ++checks===2)
+      DB.sql.prepare("INSERT INTO notices VALUES ('event','charge.refunded',1,NULL,?)").run(pi);
+    return prepare(query);
+  };
+  mock(purchase());
+  const result=await send(download,body,{DB});
+  assert.equal(result.status,403);
+  assert.deepEqual(await result.json(),{error:'REVIEW'});
+  DB.sql.close();
 });

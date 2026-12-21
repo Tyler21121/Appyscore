@@ -33,9 +33,10 @@ test('button through both Pages handlers with only Stripe mocked',async()=>{
     payment_intent:{id:"pi_Mock",livemode:false,status:'succeeded',latest_charge:{amount:999,currency:'usd',
       livemode:false,paid:true,refunded:false,amount_refunded:0,disputed:false}},
     line_items:{has_more:false,data:[{quantity:1,price:{id:'price_Mock',unit_amount:999,currency:'usd',type:'one_time'}}]},
-        status:'complete',payment_status:'unpaid',mode:'payment',amount_total:999,currency:'usd',
+        status:'open',payment_status:'unpaid',mode:'payment',amount_total:999,currency:'usd',
         metadata:Object.fromEntries(['product','binding','report_hash','price_id'].map(k=>[k,form.get('metadata['+k+']')]))};
     }
+    if(options.method==='POST')return Response.json({...session,payment_intent:null});
     return Response.json(session);
   };
   await import('../public/app.mjs');
@@ -49,7 +50,7 @@ test('button through both Pages handlers with only Stripe mocked',async()=>{
   assert.equal(redirect,session.url);
   await restore.onclick();
   assert.equal(pdf.hidden,true);
-  session.payment_status='paid';
+  session.status='complete';session.payment_status='paid';
   await restore.onclick();
   assert.equal(pdf.hidden,false);
   const pending=restore.onclick();
