@@ -7,10 +7,20 @@ export const onRequestPost=endpoint(async ({hash,binding},origin,env)=>{
   if((env.CHECKOUT_MODE ?? 'sandbox') !== 'sandbox') return json({error:'PAUSED'},503);
   const price=env.STRIPE_PRICE_ID;
   if(!priceId(price)) return json({error:'PRICE_CONFIG'},503);
+  if(env.REQUIRE_DB && env.REQUIRE_DB!=='false' &&
+     !/^whsec_[^\s]+$/.test(env.STRIPE_WEBHOOK_SECRET||''))return json({error:'WEBHOOK_CONFIG'},503);
   if(env.DB){
     try{
-      // Validate the view and its dependencies before creating a payable session.
-      await env.DB.prepare('SELECT state FROM dispute_queue WHERE intent_digest=? LIMIT 0').bind('').first();
+      // Compile a zero-row query against the columns used for fulfillment.
+      // Do not read customer records or run migrations during checkout.
+      const mail=['sandbox','resend-test'].includes(env.RECEIPT_DELIVERY);
+      const optional=mail?', d.state,d.changed,d.attempts,d.lease':'';
+      const join=mail?' LEFT JOIN receipt_delivery d ON d.session_digest=o.session_digest':'';
+      await env.DB.prepare(`SELECT o.created,o.amount,o.currency,o.verified_at,o.blocked_at,
+        n.occurred,n.kind,n.intent_digest,q.state${optional}
+        FROM orders o LEFT JOIN notices n ON n.session_digest=o.session_digest
+        LEFT JOIN dispute_queue q ON q.intent_digest=o.intent_digest${join}
+        WHERE o.session_digest=? LIMIT 0`).bind('').first();
     }catch{return json({error:'STORE'},503)}
   }
   const s=await stripe(env,'',{

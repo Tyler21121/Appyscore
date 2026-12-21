@@ -1,7 +1,7 @@
 const topics={analysis:'Keyword analysis',writing:'Writing tools',upload:'File import',payment:'Checkout',refund:'Refund review',cancel:'Canceled checkout'};
 export function feedback(topic,rating){
   if(!Object.prototype.hasOwnProperty.call(topics,topic)||!['Helpful','Needs work','Blocked'].includes(rating))return '';
-  return ['ApplyScore 2.5 sandbox',topics[topic],rating].join(' · ');
+  return ['ApplyScore 2.6 sandbox',topics[topic],rating].join(' · ');
 }
 export function receiptContent(){
   const subject='ApplyScore sandbox receipt';

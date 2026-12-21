@@ -82,7 +82,7 @@ test('payment support drafts use fixed categories without free-form personal dat
   t.after(()=>delete globalThis.document);
   await import('../public/contact.mjs');
   assert.match(controls['#nextStep'].textContent,/Stop before paying/);
-  for(const code of ['refund','locked','cancel','dispute']){
+  for(const code of ['refund','locked','cancel','dispute','privacy','pending','unexpected']){
     controls['#issue'].value=code;controls['#issue'].onchange();
     assert.ok(controls['#supportDraft'].href.startsWith('mailto:help@example.invalid?'));
     assert.ok(controls['#nextStep'].textContent.length>40);

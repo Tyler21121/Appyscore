@@ -1,8 +1,18 @@
 import {sharedLimit} from '../../lib/store.js';
 import {throttle} from '../../lib/throttle.js';
-export const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store',
+// Do not pass request data, provider text, payment IDs or addresses to the logger.
+const categories=new Set(['STORE','CONFIG','WEBHOOK_CONFIG','HANDLER','TEST_KEY','PRICE_CONFIG',
+  'SITE_ORIGIN','RETRY','AUTH','PERMISSION','PRICE','PARAMETERS','PRICE_MISMATCH','SESSION',
+  'RATE_LIMIT','TRANSPORT','TIMEOUT','UPSTREAM_OTHER','UPSTREAM_5XX','RESPONSE','CHARGE_PENDING']);
+export function json(data,status=200){
+  if(status>=500){
+    const code=categories.has(data?.error)?data.error:'OTHER';
+    try{console.error('ApplyScore payment service',status,code)}catch{}
+  }
+  return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store',
   'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
   'Cross-Origin-Resource-Policy':'same-origin',"Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'" }});
+}
 export const hex=s=>
   typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 export const sessionId=id=>typeof id==='string' && /^cs_test_[A-Za-z0-9]+$/.test(id);

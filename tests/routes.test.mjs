@@ -326,7 +326,7 @@ test('explicit sandbox still creates a mocked checkout',async()=>{
 test('support summary never echoes arbitrary text',async()=>{
   const {summary}=await import('../public/help.mjs');
   const date=new Date(0);
-  assert.equal(summary('private resume',date),'ApplyScore 2.5 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
+  assert.equal(summary('private resume',date),'ApplyScore 2.6 sandbox\nHelp requested at 1970-01-01T00:00:00.000Z\nStep — Other');
   assert.match(summary('restore',date),/Restoring a receipt/);
 });
 

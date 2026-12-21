@@ -47,6 +47,7 @@ const errors={
   PRICE:'Check that the active price and secret belong to the same Stripe sandbox.',
   PRICE_MISMATCH:'Checkout stopped. The Stripe line item must match the selected $9.99 USD one-time price.',
   PARAMETERS:'Stripe rejected a checkout parameter. Check Workbench Logs.',
+  WEBHOOK_CONFIG:'Checkout is temporarily unavailable. No new session was created. Contact Help.',
   STORE:'Payment storage is unavailable. Wait and try Restore before paying again.',
   THROTTLED:'Too many attempts. Wait one minute and use Restore purchase before trying again.',
   RATE_LIMIT:'Too many Stripe requests. Wait before retrying.',
