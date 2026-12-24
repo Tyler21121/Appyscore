@@ -4,15 +4,20 @@ import {receiptContent} from '../../public/launch.mjs';
 const origin='https://phase19-launch-preview.appyscore.pages.dev';
 const reply=(body,status=200,html=false)=>new Response(body,{status,headers:{
  'Content-Type':html?'text/html;charset=utf-8':'text/plain;charset=utf-8','Cache-Control':'no-store',
- 'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none';form-action 'self';frame-ancestors 'none'"}});
+ 'Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'none';form-action 'self';frame-ancestors 'none'"}});
 export async function onRequest({request,env}){
  if(Date.now()>Date.parse('2026-12-24T09:15:00Z')||new URL(request.url).origin!==origin||
     new URL(env.SITE_ORIGIN).origin!==origin ||env.CHECKOUT_MODE!=='sandbox')return reply('Unavailable',404);
  if(request.method==='GET')return reply('<h1>ApplyScore sandbox owner drill</h1><form method="post" autocomplete="off"><label>Owner address <input type="email" name="owner" required></label><label>Drill code <input type="password" name="code" required></label><button>Send one test receipt and one monitor drill</button></form>',200,true);
  if(request.method!=='POST'||request.headers.get('Origin')!==origin||
     !request.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded')||
-    !(Number(request.headers.get('Content-Length'))>0 && Number(request.headers.get('Content-Length'))<512))return reply('Request rejected',403);
- const form=new URLSearchParams(await request.text()),to=form.get('owner');
+    Number(request.headers.get('Content-Length'))>512)return reply('Request rejected',403);
+ const data=new Uint8Array(512);let n=0;
+ for await(const chunk of request.body){
+  if(n+chunk.length>512)return reply('Size rejected',400);
+  data.set(chunk,n);n+=chunk.length;
+ }
+ const form=new URLSearchParams(new TextDecoder().decode(data.subarray(0,n))),to=form.get('owner');
  if(await hash([to,form.get('code')])!=='3bdf7c7f6a316c3561400c25a2fa5c0efda4dd1219818281791d3856195a12d1')return reply('Request rejected',403);
  if(!env.RESEND_API_KEY||!env.DB)return reply('Missing binding',503);
  const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM orders o JOIN notices n ON n.session_digest=o.session_digest WHERE o.amount=999 AND o.verified_at IS NOT NULL AND o.blocked_at IS NULL AND n.kind='checkout.session.completed' AND n.occurred=1798102168").first();
