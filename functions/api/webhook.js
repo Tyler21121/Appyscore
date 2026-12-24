@@ -51,6 +51,23 @@ export async function onRequestPost({request,env}){
     if(!isSession&&!pi)return json({ignored:true});
     const sid=isSession?await hash(obj.id):null;
     const db=env.DB;
+    // Use only the authenticated Stripe snapshot and local configuration.
+    // Charges have no Checkout return URL. Keep early refund/dispute evidence.
+    if(isSession){
+      const expected=new URL(env.SITE_ORIGIN ?? request.url);
+      if(expected.protocol!=='https:' || expected.username || expected.password ||
+         expected.origin!==new URL(request.url).origin)
+        return json({error:'SITE_ORIGIN'},503);
+      if(obj.success_url!=null){
+        if(obj.success_url!==expected.origin+'/?payment=success')
+          return json({ignored:true});
+      }else{
+        // An older snapshot without a return URL needs an existing local order.
+        const local=await db.prepare('SELECT 1 AS found FROM orders WHERE session_digest=?')
+          .bind(sid).first();
+        if(!local)return json({error:'RETRY'},503);
+      }
+    }
     const eventKey=await hash(event.id);
     const insert=db.prepare(`INSERT INTO notices VALUES(?,?,?,?,?)
       ON CONFLICT(event_digest) DO NOTHING`).bind(eventKey,event.type,event.created,sid,pi);
